@@ -5,6 +5,7 @@ import 'package:yomou/data/sources/catalog/manga_themesia_catalog.g.dart'
     as themesia;
 import 'package:yomou/data/sources/catalog/zeistmanga_catalog.g.dart' as zeist;
 import 'package:yomou/data/sources/catalog/gigaviewer_catalog.g.dart' as giga;
+import 'package:yomou/data/sources/catalog/keyoapp_catalog.g.dart' as keyo;
 
 /// Guards the hand-off between the generated catalogs and the runtime registry.
 ///
@@ -19,6 +20,7 @@ void main() {
     'mangathemesia': themesia.catalogMangaThemesiaConfigs,
     'zeistmanga': zeist.catalogZeistMangaConfigs,
     'gigaviewer': giga.catalogGigaViewerConfigs,
+    'keyoapp': keyo.catalogKeyoappConfigs,
   };
 
   test('generated catalogs are non-empty with unique ids and names', () {
@@ -76,6 +78,28 @@ void main() {
       expect(row['isEnabled'], true, reason: row['name'] as String);
       expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
     }
+    for (final row in keyo.catalogKeyoappSourceRows) {
+      expect(row['isEnabled'], true, reason: row['name'] as String);
+      expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
+    }
+  });
+
+  test('keyoapp catalog keeps both markup generations and their overrides', () {
+    expect(keyo.catalogKeyoappConfigs.length, 16);
+    final modern = keyo.catalogKeyoappByName['Art Lapsa']!;
+    expect(modern.layout, 'modern');
+    expect(modern.popularMode, 'search');
+    expect(modern.detailStyle, 'modern');
+    expect(modern.id, '734404203508686053');
+
+    final v2 = keyo.catalogKeyoappByName['Asmodeus Scans']!;
+    expect(v2.isV2, isTrue);
+    expect(v2.id, '2076371496779298312');
+
+    final timeless = keyo.catalogKeyoappByName['TimelessToons']!;
+    expect(timeless.popularHeading, 'Trending');
+    expect(timeless.popularHeadingTag, 'h2');
+    expect(timeless.latestSelector, contains('latest-poster'));
   });
 
   test('gigaviewer catalog keeps its 19 sites and their collection ids', () {

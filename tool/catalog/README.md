@@ -1,8 +1,8 @@
 # Source catalog generators
 
-The bundled generic sources (Madara + MangaThemesia + ZeistManga + GigaViewer) are generated
-from local, gitignored `.data/` JSON. The generated `.g.dart` files are
-**committed** — a commit ships the Dart, not the JSON.
+The bundled generic sources (Madara + MangaThemesia + ZeistManga + GigaViewer +
+Keyoapp) are generated from local, gitignored `.data/` JSON. The generated
+`.g.dart` files are **committed** — a commit ships the Dart, not the JSON.
 
 > Every `lib/data/sources/catalog/*.g.dart` file says "do not edit by hand".
 > Change the inputs or the generator, then regenerate.
@@ -17,23 +17,25 @@ python3 tool/catalog/gen_madara_catalog.py
 python3 tool/catalog/gen_manga_themesia_catalog.py
 python3 tool/catalog/gen_zeistmanga_catalog.py
 python3 tool/catalog/gen_gigaviewer_catalog.py
+python3 tool/catalog/gen_keyoapp_catalog.py
 
 # Verify the committed output matches the inputs (safe in CI / pre-commit).
 python3 tool/catalog/gen_madara_catalog.py --check
 python3 tool/catalog/gen_manga_themesia_catalog.py --check
 python3 tool/catalog/gen_zeistmanga_catalog.py --check
 python3 tool/catalog/gen_gigaviewer_catalog.py --check
+python3 tool/catalog/gen_keyoapp_catalog.py --check
 ```
 
 Then, because the payload feeds the runtime source registry:
 
 ```bash
-flutter test test/catalog_integrity_test.dart
+flutter test test/catalog_integrity_test.dart test/keyoapp_source_test.dart
 flutter analyze
 ```
 
 `catalog_common.py` holds the language-code table and host normalisation shared
-by all four generators. Teach a new language code there once.
+by all five generators. Teach a new language code there once.
 
 ## Inputs
 
@@ -41,8 +43,8 @@ All under `.data/` (local only, not in git):
 
 | File | Used by | Contents |
 |---|---|---|
-| `engines.json` | all four | extension engines: `theme`, and `sources[]` with `id`, `language`, `homeUrl` |
-| `sources_catalog.json` | all four | keyed by bare host: `name`, `langs`, `icon`, `nsfw` |
+| `engines.json` | all five | extension engines: `theme`, and `sources[]` with `id`, `language`, `homeUrl` |
+| `sources_catalog.json` | all five | keyed by bare host: `name`, `langs`, `icon`, `nsfw` |
 | `madara_validation.json` | Madara only | per-host sweep result: `verdict`, `listingPath`, … |
 
 The `.data/` host key is the bare host (`example.com`), while `engines.json`
@@ -88,6 +90,22 @@ saved order/flags and pick up new rows as enabled.
    `unavailableWhenStatusNull`.
 3. Run `python3 tool/catalog/gen_gigaviewer_catalog.py`.
 
+### Keyoapp (two markup generations, one generic driver)
+
+1. Add the usual `sources_catalog.json` row and a `theme: keyoapp` engine. Copy
+   the engine's numeric source id verbatim — stored manga rows use it as their
+   `sourceId`.
+2. Add an entry to `OVERRIDES` in `gen_keyoapp_catalog.py`, keyed by bare host,
+   for any markup difference: `variant: v2` for the HTMX "ru" theme,
+   `layout: modern` for sites whose catalogue moved to `/search` and whose
+   reader uses the Alpine `immersiveReader` JSON, `detailStyle` for detail-page
+   selector variants, and `popularMode` / `popularStrategy` / `popularHeading` /
+   `popularSelector` for home-page carousels that differ from the base theme.
+3. Run `python3 tool/catalog/gen_keyoapp_catalog.py`. The parser has no host
+   checks: every difference must be expressed in these config fields.
+4. Add a small HTML/JSON fixture to `test/keyoapp_source_test.dart` when a new
+   markup shape needs its own selector verification.
+
 ### Madara
 
 1. Ensure the host has a `sources_catalog.json` row and a `theme: madara` engine
@@ -100,11 +118,10 @@ saved order/flags and pick up new rows as enabled.
 
 ### Other engines
 
-Sites with any other theme (`zeistmanga`, `comiciviewer`, `keyoapp`, …) or no
-theme cannot ride these drivers. They need a hand-written `MangaSource` class in
-`lib/data/sources/`, plus cases in both `getSourceByName` and
-`getSourceBySourceId` and a row in `SourcesNotifier.defaultSources` in
-`sources_provider.dart`.
+Sites with any other theme (`comiciviewer`, …) or no theme cannot ride these
+drivers. They need a hand-written `MangaSource` class in `lib/data/sources/`,
+plus cases in both `getSourceByName` and `getSourceBySourceId` and a row in
+`SourcesNotifier.defaultSources` in `sources_provider.dart`.
 
 ## Gotchas
 
