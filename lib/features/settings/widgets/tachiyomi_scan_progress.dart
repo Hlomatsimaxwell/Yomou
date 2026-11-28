@@ -8,6 +8,7 @@ import 'package:yomou/core/theme/layout.dart';
 import 'package:yomou/data/providers/sources_provider.dart';
 import 'package:yomou/features/content_preferences/providers/content_preferences_provider.dart';
 import 'package:yomou/features/settings/providers/appearance_provider.dart';
+import 'package:yomou/features/settings/providers/backup_scan_provider.dart';
 import 'package:yomou/l10n/generated/app_localizations.dart';
 
 /// One-line completion message for an import, e.g. "25 manga imported from
@@ -21,6 +22,25 @@ String importFinishedMessage(
       ? '$base · ${l.importResultsNotImported(result.skipped)}'
       : base;
 }
+
+/// Marks missing entries as skipped when the reader turned the rescue scan off.
+/// They are still reported in the import results rather than left as invisible
+/// "missing" rows that no screen lists.
+TachiyomiImportResult _skippedWithoutScan(TachiyomiImportResult parsed) =>
+    TachiyomiImportResult(
+      mangas: parsed.mangas,
+      recoveredMangas: parsed.recoveredMangas,
+      skippedMangas: [
+        ...parsed.skippedMangas,
+        for (final entry in parsed.missingMangas)
+          TachiyomiSkippedManga(
+            title: entry.title,
+            url: entry.url,
+            sourceName: entry.sourceName,
+            reason: TachiyomiSkippedReason.unsupportedSource,
+          ),
+      ],
+    );
 
 /// Scans the reader's enabled sources for the Tachiyomi entries whose original
 /// source Yomou doesn't carry, showing a small floating pill with the search's
@@ -41,9 +61,13 @@ Future<TachiyomiImportResult> scanTachiyomiMissingWithProgress(
   void Function(int done, int total)? onProgress,
 }) async {
   if (parsed.missingMangas.isEmpty) return parsed;
-  // The selection loads from prefs asynchronously; wait so the rescue knows the
-  // reader's languages (and the source rows reflect them) before searching.
-  await ref.read(contentPreferencesProvider.notifier).loaded;
+  // Both selections load from prefs asynchronously; wait so the rescue knows
+  // the reader's languages and the skip choice before doing any network work.
+  await Future.wait([
+    ref.read(contentPreferencesProvider.notifier).loaded,
+    ref.read(skipBackupScanProvider.notifier).loaded,
+  ]);
+  if (ref.read(skipBackupScanProvider)) return _skippedWithoutScan(parsed);
   if (!context.mounted) return parsed;
   final sources = boundVariantFamilies(
     resolveActiveSources(ref.read(visibleSourceRowsProvider)),
@@ -63,7 +87,7 @@ Future<TachiyomiImportResult> scanTachiyomiMissingWithProgress(
   );
   overlay.insert(entry);
   try {
-    return await resolveTachiyomiMissing(
+    return await resolveTachiyomiMissingInBackground(
       parsed,
       sources,
       preferredLanguages: preferredLanguages,

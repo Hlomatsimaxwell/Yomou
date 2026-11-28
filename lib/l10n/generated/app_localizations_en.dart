@@ -2350,6 +2350,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Import favorites from a .tachibk backup';
 
   @override
+  String get importOptionsSectionTitle => 'Import options';
+
+  @override
+  String get skipBackupScanTitle => 'Skip missing-title scan';
+
+  @override
+  String get skipBackupScanSubtitle =>
+      'Import the backup as-is without searching other sources for titles it doesn\'t carry';
+
+  @override
   String tachiyomiExportDone(int count) {
     return '$count manga exported to Tachiyomi/Mihon';
   }

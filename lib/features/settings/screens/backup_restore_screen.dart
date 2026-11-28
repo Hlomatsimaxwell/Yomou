@@ -16,6 +16,7 @@ import 'package:yomou/core/widgets/ios/ios_toast.dart';
 import 'package:yomou/features/history/providers/history_provider.dart';
 import 'package:yomou/features/library/providers/downloads_provider.dart';
 import 'package:yomou/features/library/providers/favorites_provider.dart';
+import 'package:yomou/features/settings/providers/backup_scan_provider.dart';
 import 'package:yomou/features/settings/providers/cache_settings_provider.dart';
 import 'package:yomou/features/settings/screens/import_results_screen.dart';
 import 'package:yomou/features/settings/widgets/settings_list_rows.dart';
@@ -378,6 +379,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final skipScan = ref.watch(skipBackupScanProvider);
 
     return Scaffold(
       appBar: SettingsAppBar(title: l.backupRestore),
@@ -410,6 +412,15 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
           title: l.importTachiyomi,
           subtitle: l.importTachiyomiSubtitle,
           onTap: _importTachiyomi,
+        ),
+        const SizedBox(height: 8),
+        SettingsSectionHeader(title: l.importOptionsSectionTitle),
+        SwitchListTile(
+          title: Text(l.skipBackupScanTitle),
+          subtitle: Text(l.skipBackupScanSubtitle),
+          value: skipScan,
+          onChanged: (_) =>
+              ref.read(skipBackupScanProvider.notifier).set(!skipScan),
         ),
         const SizedBox(height: 8),
         SettingsSectionHeader(title: l.encryptedSectionTitle),

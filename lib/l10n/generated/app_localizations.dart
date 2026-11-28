@@ -4315,6 +4315,24 @@ abstract class AppLocalizations {
   /// **'Import favorites from a .tachibk backup'**
   String get importTachiyomiSubtitle;
 
+  /// No description provided for @importOptionsSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import options'**
+  String get importOptionsSectionTitle;
+
+  /// No description provided for @skipBackupScanTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip missing-title scan'**
+  String get skipBackupScanTitle;
+
+  /// No description provided for @skipBackupScanSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import the backup as-is without searching other sources for titles it doesn\'t carry'**
+  String get skipBackupScanSubtitle;
+
   /// No description provided for @tachiyomiExportDone.
   ///
   /// In en, this message translates to:

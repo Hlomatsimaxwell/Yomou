@@ -941,6 +941,10 @@
   "exportTachiyomiSubtitle": "Exportar favoritos e historial en formato Tachiyomi",
   "importTachiyomi": "Importar desde Tachiyomi/Mihon",
   "importTachiyomiSubtitle": "Importar favoritos desde una copia .tachibk",
+  "importOptionsSectionTitle": "Opciones de importación",
+  "skipBackupScanTitle": "Omitir búsqueda de títulos faltantes",
+  "skipBackupScanSubtitle":
+      "Importar la copia tal cual, sin buscar en otras fuentes los títulos que no contiene",
   "tachiyomiExportDone": "{count} manga exportados a Tachiyomi/Mihon",
   "tachiyomiImportDone": "{count} manga importados desde Tachiyomi/Mihon",
   "backupSkipped": "{count} omitidos",

@@ -1,8 +1,16 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:isolate';
+
+import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/services.dart'
+    show BackgroundIsolateBinaryMessenger, RootIsolateToken;
 import 'package:yomou/core/backup/tachiyomi_backup.dart';
 import 'package:yomou/core/utils/concurrent.dart';
 import 'package:yomou/data/models/manga.dart';
 import 'package:yomou/data/models/manga_source.dart';
 import 'package:yomou/data/models/manga_translation.dart';
+import 'package:yomou/data/providers/sources_provider.dart';
 
 /// Fills in a Tachiyomi import's missing entries by searching the sources the
 /// reader actually has for the same title.
@@ -37,6 +45,7 @@ Future<TachiyomiImportResult> resolveTachiyomiMissing(
   void Function(int done, int total)? onProgress,
   int maxConcurrent = 2,
   Duration searchTimeout = const Duration(seconds: 8),
+  int fanoutConcurrency = 24,
 }) async {
   final missing = parsed.missingMangas;
   if (missing.isEmpty) return parsed;
@@ -59,6 +68,7 @@ Future<TachiyomiImportResult> resolveTachiyomiMissing(
         sources,
         searchTimeout,
         preferredLanguages,
+        fanoutConcurrency,
       );
       if (match != null) {
         recovered.add(TachiyomiImportedManga(
@@ -97,10 +107,225 @@ Future<TachiyomiImportResult> resolveTachiyomiMissing(
   );
 }
 
+/// Same rescue as [resolveTachiyomiMissing], but with all searching done in a
+/// background isolate so a large backup cannot starve the UI isolate.
+///
+/// [sources] is still passed in (the caller has already applied the reader's
+/// enabled-source and variant caps); only their ids cross the isolate boundary.
+/// Each id is rebuilt into a source inside the worker with
+/// [getSourceBySourceId], mirroring the background update checker. Platform
+/// channels need the caller's [RootIsolateToken] to work in the new isolate, so
+/// it is captured here, before the closure is sent.
+///
+/// Progress is forwarded through a [ReceivePort] because a callback closure
+/// cannot cross an isolate boundary. On an isolate failure the missing entries
+/// are reported as unresolved rather than silently lost.
+Future<TachiyomiImportResult> resolveTachiyomiMissingInBackground(
+  TachiyomiImportResult parsed,
+  List<MangaSource> sources, {
+  Set<String> preferredLanguages = const <String>{},
+  void Function(int done, int total)? onProgress,
+  int maxConcurrent = 2,
+  Duration searchTimeout = const Duration(seconds: 8),
+  int fanoutConcurrency = 24,
+}) async {
+  final missing = parsed.missingMangas;
+  if (missing.isEmpty) return parsed;
+
+  final sourceIds = sources.map((s) => s.id).toSet().toList();
+  if (sourceIds.isEmpty) {
+    return resolveTachiyomiMissing(
+      parsed,
+      const <MangaSource>[],
+      preferredLanguages: preferredLanguages,
+      onProgress: onProgress,
+    );
+  }
+
+  final missingJson = missing.map(_missingToJson).toList();
+  final languages = preferredLanguages.toList();
+  final token = RootIsolateToken.instance;
+  final progressPort = onProgress == null ? null : ReceivePort();
+  final progressSubscription = progressPort?.listen((message) {
+    final values = message as List;
+    onProgress?.call(values[0] as int, values[1] as int);
+  });
+
+  try {
+    final progressSendPort = progressPort?.sendPort;
+    final encoded = await Isolate.run<Map<String, dynamic>>(
+      () async {
+        if (token != null) {
+          BackgroundIsolateBinaryMessenger.ensureInitialized(token);
+        }
+        final backgroundSources = sourceIds
+            .map(getSourceBySourceId)
+            .whereType<MangaSource>()
+            .toList();
+        void Function(int, int)? sendProgress;
+        if (progressSendPort != null) {
+          sendProgress = (done, total) => progressSendPort.send([done, total]);
+        }
+        return _resolveMissingJson(
+          missingJson,
+          backgroundSources,
+          languages,
+          maxConcurrent: maxConcurrent,
+          searchTimeout: searchTimeout,
+          fanoutConcurrency: fanoutConcurrency,
+          onProgress: sendProgress,
+        );
+      },
+    );
+
+    final recovered = ((encoded['recovered'] as List?) ?? const [])
+        .map((raw) => _importedFromJson((raw as Map).cast<String, dynamic>()))
+        .toList();
+    final unresolved = ((encoded['skipped'] as List?) ?? const [])
+        .map((raw) => _skippedFromJson((raw as Map).cast<String, dynamic>()))
+        .toList();
+    return TachiyomiImportResult(
+      mangas: parsed.mangas,
+      recoveredMangas: recovered,
+      skippedMangas: [...parsed.skippedMangas, ...unresolved],
+    );
+  } catch (error) {
+    debugPrint('Tachiyomi rescue isolate failed: $error');
+    return TachiyomiImportResult(
+      mangas: parsed.mangas,
+      skippedMangas: [
+        ...parsed.skippedMangas,
+        for (final entry in missing)
+          TachiyomiSkippedManga(
+            title: entry.title,
+            url: entry.url,
+            sourceName: entry.sourceName,
+            reason: TachiyomiSkippedReason.unsupportedSource,
+          ),
+      ],
+    );
+  } finally {
+    await progressSubscription?.cancel();
+    progressPort?.close();
+  }
+}
+
+/// JSON-only entry point used inside the rescue isolate. Only the missing
+/// entries and resolved ids are rebuilt there; the result's already-imported
+/// rows stay on the UI side and are merged back by the caller.
+Future<Map<String, dynamic>> _resolveMissingJson(
+  List<Map<String, dynamic>> missingJson,
+  List<MangaSource> sources,
+  List<String> languages, {
+  required int maxConcurrent,
+  required Duration searchTimeout,
+  required int fanoutConcurrency,
+  void Function(int done, int total)? onProgress,
+}) async {
+  final parsed = TachiyomiImportResult(
+    mangas: const <TachiyomiImportedManga>[],
+    skippedMangas: const <TachiyomiSkippedManga>[],
+    missingMangas: missingJson.map(_missingFromJson).toList(),
+  );
+  final result = await resolveTachiyomiMissing(
+    parsed,
+    sources,
+    preferredLanguages: languages.toSet(),
+    onProgress: onProgress,
+    maxConcurrent: maxConcurrent,
+    searchTimeout: searchTimeout,
+    fanoutConcurrency: fanoutConcurrency,
+  );
+  // jsonDecode/jsonEncode guarantee only sendable primitives cross back; the
+  // maps are already JSON-shaped, so this is a cheap shape check rather than
+  // a second serialization of a large library.
+  return jsonDecode(jsonEncode(<String, dynamic>{
+    'recovered': result.recoveredMangas.map(_importedToJson).toList(),
+    'skipped': result.skippedMangas.map(_skippedToJson).toList(),
+  })) as Map<String, dynamic>;
+}
+
+Map<String, dynamic> _missingToJson(TachiyomiMissingManga entry) =>
+    <String, dynamic>{
+      'title': entry.title,
+      'url': entry.url,
+      'sourceName': entry.sourceName,
+      'coverUrl': entry.coverUrl,
+      'lastReadChapter': entry.lastReadChapter,
+      'lastReadAt': entry.lastReadAt?.toIso8601String(),
+      'isFavorite': entry.isFavorite,
+    };
+
+TachiyomiMissingManga _missingFromJson(Map<String, dynamic> json) =>
+    TachiyomiMissingManga(
+      title: json['title'] as String? ?? '',
+      url: json['url'] as String? ?? '',
+      sourceName: json['sourceName'] as String?,
+      coverUrl: json['coverUrl'] as String? ?? '',
+      lastReadChapter: _asDouble(json['lastReadChapter']),
+      lastReadAt: DateTime.tryParse(json['lastReadAt'] as String? ?? ''),
+      isFavorite: json['isFavorite'] as bool? ?? true,
+    );
+
+Map<String, dynamic> _importedToJson(TachiyomiImportedManga entry) =>
+    <String, dynamic>{
+      'mangaId': entry.mangaId,
+      'title': entry.title,
+      'coverUrl': entry.coverUrl,
+      'sourceId': entry.sourceId,
+      'lastReadChapter': entry.lastReadChapter,
+      'lastReadAt': entry.lastReadAt?.toIso8601String(),
+      'isFavorite': entry.isFavorite,
+    };
+
+TachiyomiImportedManga _importedFromJson(Map<String, dynamic> json) =>
+    TachiyomiImportedManga(
+      mangaId: json['mangaId'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      coverUrl: json['coverUrl'] as String? ?? '',
+      sourceId: json['sourceId'] as String? ?? '',
+      lastReadChapter: _asDouble(json['lastReadChapter']),
+      lastReadAt: DateTime.tryParse(json['lastReadAt'] as String? ?? ''),
+      isFavorite: json['isFavorite'] as bool? ?? true,
+      bookmarks: const <Map<String, dynamic>>[],
+    );
+
+Map<String, dynamic> _skippedToJson(TachiyomiSkippedManga entry) =>
+    <String, dynamic>{
+      'title': entry.title,
+      'url': entry.url,
+      'sourceName': entry.sourceName,
+      'reason': entry.reason.name,
+    };
+
+TachiyomiSkippedManga _skippedFromJson(Map<String, dynamic> json) {
+  final name = json['reason'] as String?;
+  TachiyomiSkippedReason? reason;
+  if (name != null) {
+    for (final value in TachiyomiSkippedReason.values) {
+      if (value.name == name) {
+        reason = value;
+        break;
+      }
+    }
+  }
+  return TachiyomiSkippedManga(
+    title: json['title'] as String?,
+    url: json['url'] as String?,
+    sourceName: json['sourceName'] as String?,
+    reason: reason ?? TachiyomiSkippedReason.unsupportedSource,
+  );
+}
+
+double _asDouble(Object? value) =>
+    value is num ? value.toDouble() : double.tryParse('$value') ?? 0;
+
 /// Searches every source for [title] and returns the single best match, or null
-/// when nothing lines up. Each source is queried concurrently and the fan-out
-/// stops early once one returns an acceptable match, so a title only one source
-/// carries isn't held up by the slowest one.
+/// when nothing lines up. Searches are fanned out but capped at
+/// [fanoutConcurrency] in flight so a large source list cannot fire hundreds of
+/// requests at once; the fan-out still stops early once one returns an
+/// acceptable match, so a title only one source carries isn't held up by the
+/// slowest one.
 ///
 /// When [preferredLanguages] is non-empty, a same-language match is preferred:
 /// if the fastest acceptable match is in another language, the fan-out gets a
@@ -112,16 +337,26 @@ Future<Manga?> _findMatch(
   List<MangaSource> sources,
   Duration timeout,
   Set<String> preferredLanguages,
+  int fanoutConcurrency,
 ) async {
   final query = title.trim();
   if (query.isEmpty) return null;
 
+  // Only a small slice of the source list does network work at once. Queued
+  // searches still share the same timeout window as before, so a slow source
+  // cannot hold the whole title open; they simply wait for a free slot.
+  final slots = _SlotLimiter(fanoutConcurrency < 1 ? 1 : fanoutConcurrency);
   final futures = <Future<_Candidate?>>[
     for (final source in sources)
-      Future.sync(() => source.searchByTitle(query)).timeout(timeout).then<_Candidate?>(
-            (results) => _bestIn(results, query, source, preferredLanguages),
-            onError: (_, _) => null,
-          ),
+      Future<_Candidate?>.sync(() async {
+        await slots.acquire();
+        try {
+          final results = await source.searchByTitle(query);
+          return _bestIn(results, query, source, preferredLanguages);
+        } finally {
+          slots.release();
+        }
+      }).timeout(timeout).catchError((_, _) => null),
   ];
 
   final settled = await waitFastest(
@@ -180,6 +415,36 @@ Future<void> _countChapters(_Candidate candidate) async {
         .timeout(const Duration(seconds: 5));
   } catch (_) {
     candidate.chapters = 0;
+  }
+}
+
+/// Hands out a fixed number of concurrent slots for source searches. Waiting
+/// callers are queued rather than dropped, so every source still gets its turn
+/// while the fan-out stays polite to the network.
+class _SlotLimiter {
+  _SlotLimiter(this.limit);
+
+  final int limit;
+  var _active = 0;
+  final _waiting = <Completer<void>>[];
+
+  Future<void> acquire() {
+    if (_active < limit) {
+      _active++;
+      return Future.value();
+    }
+    final completer = Completer<void>();
+    _waiting.add(completer);
+    return completer.future;
+  }
+
+  void release() {
+    if (_waiting.isEmpty) {
+      _active--;
+      return;
+    }
+    // Hand the slot straight to the next waiter; _active stays constant.
+    _waiting.removeAt(0).complete();
   }
 }
 
