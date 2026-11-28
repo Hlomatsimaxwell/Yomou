@@ -120,7 +120,12 @@ class ChapterDownloader {
     Map<String, String>? headers,
   ) async {
     try {
-      final response = await http.get(Uri.parse(url), headers: headers);
+      // http.get has no default timeout: a stalled image host could otherwise
+      // hold a download — and the background check that auto-starts it — open
+      // indefinitely. Match DioSource's 20s deadline.
+      final response = await http
+          .get(Uri.parse(url), headers: headers)
+          .timeout(const Duration(seconds: 20));
       if (response.statusCode != 200) return null;
       var bytes = response.bodyBytes;
       final mfOffset = MfScramble.offsetFromUrl(url);

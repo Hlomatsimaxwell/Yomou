@@ -32,6 +32,13 @@ const String updateCheckTaskName = 'com.hlomatsi.yomou.updateCheck';
 /// Android WorkManager task name (the value the handler receives).
 const String _androidTaskName = 'checkUpdates';
 
+/// A routine cycle pins an ongoing notification for its whole duration, so no
+/// single stalled source may hold it open indefinitely. These caps are generous
+/// relative to the work each stage normally does (25 library entries for the
+/// check, a best-effort suggestion sweep) but bounded.
+const Duration _updateCheckDeadline = Duration(minutes: 10);
+const Duration _suggestionDeadline = Duration(minutes: 4);
+
 /// Top-level entry point for the background isolate. Must stay top-level and
 /// annotated so the compiler keeps it when the app is started headless.
 @pragma('vm:entry-point')
@@ -58,18 +65,26 @@ void callbackDispatcher() {
       await service.showCheckProgress();
     } catch (_) {}
     try {
-      await runUpdateCheck();
-    } catch (_) {
-      // Never surface a failure to the OS; retrying the whole library scan
-      // immediately is not useful.
+      // Both stages run under a deadline, and the progress note is dropped in
+      // the finally below: a stalled source or page fetch can no longer leave
+      // the ongoing "checking" notification pinned for hours.
+      try {
+        await runUpdateCheck().timeout(_updateCheckDeadline);
+      } catch (_) {
+        // Never surface a failure to the OS; retrying the whole library scan
+        // immediately is not useful.
+      }
+      // Suggestions ride the same routine cycle (see [runSuggestedDigest]).
+      try {
+        await runSuggestedDigest(
+          deadline: DateTime.now().add(_suggestionDeadline),
+        ).timeout(_suggestionDeadline);
+      } catch (_) {}
+    } finally {
+      try {
+        await service.hideCheckProgress();
+      } catch (_) {}
     }
-    // Suggestions ride the same routine cycle (see [runSuggestedDigest]).
-    try {
-      await runSuggestedDigest();
-    } catch (_) {}
-    try {
-      await service.hideCheckProgress();
-    } catch (_) {}
     return true;
   });
 }
@@ -408,7 +423,7 @@ const _digestRankedCap = 160;
 /// cycle — so the network layout is deliberately the bounded sequential
 /// sweep, not the feed's fan-out: suggestions have no deadline the reader is
 /// staring at.
-Future<void> runSuggestedDigest() async {
+Future<void> runSuggestedDigest({DateTime? deadline}) async {
   final service = NotificationService.instance;
   await service.init();
   if (!await service.isEnabled()) return;
@@ -527,6 +542,10 @@ Future<void> runSuggestedDigest() async {
   final pool = <Manga>[];
   for (final source in sources) {
     if (pool.length >= _digestRawCap) break;
+    // A best-effort digest must not outlive its stage deadline: with a large
+    // enabled library this loop otherwise runs for over an hour when sources
+    // time out one after another.
+    if (deadline != null && !DateTime.now().isBefore(deadline)) break;
     try {
       // The source's own tag names, cached like every other raw list.
       final vocab = await SourceCache.tags(
