@@ -34,6 +34,12 @@ class ImageReferer {
     // rotating `c*.sushiscan.net` subdomains; all of them 403 without the
     // site root as referer.
     'sushiscan.net': 'https://sushiscan.net/',
+    // MangaCatalog's single-franchise sites put their scans on a `cdn.*`
+    // sibling with the same name. Each sibling 403s on a missing referer and
+    // 200s when its site root is sent.
+    'cdn.readonepiece.com': 'https://ww13.readonepiece.com/',
+    'cdn.readberserk.com': 'https://readberserk.com/',
+    'cdn.readopm.com': 'https://ww7.readopm.com/',
   };
 
   /// Path prefix -> the referer that host expects, for sources whose image host

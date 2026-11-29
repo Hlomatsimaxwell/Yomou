@@ -1,7 +1,7 @@
 # Source catalog generators
 
 The bundled generic sources (Madara + MangaThemesia + ZeistManga + GigaViewer +
-Keyoapp) are generated from local, gitignored `.data/` JSON. The generated
+Keyoapp + MangaCatalog) are generated from local, gitignored `.data/` JSON. The generated
 `.g.dart` files are **committed** — a commit ships the Dart, not the JSON.
 
 > Every `lib/data/sources/catalog/*.g.dart` file says "do not edit by hand".
@@ -18,6 +18,7 @@ python3 tool/catalog/gen_manga_themesia_catalog.py
 python3 tool/catalog/gen_zeistmanga_catalog.py
 python3 tool/catalog/gen_gigaviewer_catalog.py
 python3 tool/catalog/gen_keyoapp_catalog.py
+python3 tool/catalog/gen_mangacatalog_catalog.py
 
 # Verify the committed output matches the inputs (safe in CI / pre-commit).
 python3 tool/catalog/gen_madara_catalog.py --check
@@ -25,17 +26,19 @@ python3 tool/catalog/gen_manga_themesia_catalog.py --check
 python3 tool/catalog/gen_zeistmanga_catalog.py --check
 python3 tool/catalog/gen_gigaviewer_catalog.py --check
 python3 tool/catalog/gen_keyoapp_catalog.py --check
+python3 tool/catalog/gen_mangacatalog_catalog.py --check
 ```
 
 Then, because the payload feeds the runtime source registry:
 
 ```bash
-flutter test test/catalog_integrity_test.dart test/keyoapp_source_test.dart
+flutter test test/catalog_integrity_test.dart test/keyoapp_source_test.dart \
+  test/mangacatalog_source_test.dart
 flutter analyze
 ```
 
 `catalog_common.py` holds the language-code table and host normalisation shared
-by all five generators. Teach a new language code there once.
+by all six generators. Teach a new language code there once.
 
 ## Inputs
 
@@ -43,9 +46,10 @@ All under `.data/` (local only, not in git):
 
 | File | Used by | Contents |
 |---|---|---|
-| `engines.json` | all five | extension engines: `theme`, and `sources[]` with `id`, `language`, `homeUrl` |
-| `sources_catalog.json` | all five | keyed by bare host: `name`, `langs`, `icon`, `nsfw` |
+| `engines.json` | all six | extension engines: `theme`, and `sources[]` with `id`, `language`, `homeUrl` |
+| `sources_catalog.json` | all six | keyed by bare host: `name`, `langs`, `icon`, `nsfw` |
 | `madara_validation.json` | Madara only | per-host sweep result: `verdict`, `listingPath`, … |
+| `mangacatalog_sources.json` | MangaCatalog only | per engine slug: `baseUrl` and the fixed `entries` (`title`, `path`) list |
 
 The `.data/` host key is the bare host (`example.com`), while `engines.json`
 keeps the URL the extension actually talks to (which may include `www.` or a
@@ -105,6 +109,25 @@ saved order/flags and pick up new rows as enabled.
    checks: every difference must be expressed in these config fields.
 4. Add a small HTML/JSON fixture to `test/keyoapp_source_test.dart` when a new
    markup shape needs its own selector verification.
+
+### MangaCatalog (single-franchise sites, one generic driver)
+
+1. Add the usual `sources_catalog.json` row and a `theme: mangacatalog` engine,
+   copying the numeric source id verbatim.
+2. Add a row to `.data/mangacatalog_sources.json`, keyed by the engine slug
+   (e.g. `readonepiecemangaonline`), with the site's `baseUrl` and every
+   `(title, path)` pair from the upstream extension's `sourceList`. Paths are
+   relative to the site root, e.g. `/manga/one-piece/`.
+3. Add an entry to `OVERRIDES` in `gen_mangacatalog_catalog.py`, keyed by bare
+   host, for markup differences: `detailStyle: card` / `tower`, `chapterStyle:
+   column` / `table` / `tower`, `pageStyle: pages` / `lazy`, `titlePrefix` and
+   `chapterLinkSelector`. The parser has no host checks.
+4. If the new site's scans live on a hotlink-protected CDN, add that host to
+   `lib/core/image_referer.dart` (the driver already sends its own site root as
+   `Referer` to the reader).
+5. Run `python3 tool/catalog/gen_mangacatalog_catalog.py` and add a fixture to
+   `test/mangacatalog_source_test.dart` for any new markup shape. There is no
+   latest feed: upstream's source list is the whole catalogue.
 
 ### Madara
 

@@ -6,6 +6,8 @@ import 'package:yomou/data/sources/catalog/manga_themesia_catalog.g.dart'
 import 'package:yomou/data/sources/catalog/zeistmanga_catalog.g.dart' as zeist;
 import 'package:yomou/data/sources/catalog/gigaviewer_catalog.g.dart' as giga;
 import 'package:yomou/data/sources/catalog/keyoapp_catalog.g.dart' as keyo;
+import 'package:yomou/data/sources/catalog/mangacatalog_catalog.g.dart'
+    as mangacatalog;
 
 /// Guards the hand-off between the generated catalogs and the runtime registry.
 ///
@@ -21,6 +23,7 @@ void main() {
     'zeistmanga': zeist.catalogZeistMangaConfigs,
     'gigaviewer': giga.catalogGigaViewerConfigs,
     'keyoapp': keyo.catalogKeyoappConfigs,
+    'mangacatalog': mangacatalog.catalogMangaCatalogConfigs,
   };
 
   test('generated catalogs are non-empty with unique ids and names', () {
@@ -82,6 +85,10 @@ void main() {
       expect(row['isEnabled'], true, reason: row['name'] as String);
       expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
     }
+    for (final row in mangacatalog.catalogMangaCatalogSourceRows) {
+      expect(row['isEnabled'], true, reason: row['name'] as String);
+      expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
+    }
   });
 
   test('keyoapp catalog keeps both markup generations and their overrides', () {
@@ -100,6 +107,38 @@ void main() {
     expect(timeless.popularHeading, 'Trending');
     expect(timeless.popularHeadingTag, 'h2');
     expect(timeless.latestSelector, contains('latest-poster'));
+  });
+
+  test('mangacatalog keeps its fixed lists and markup overrides', () {
+    expect(mangacatalog.catalogMangaCatalogConfigs.length, 13);
+    for (final config in mangacatalog.catalogMangaCatalogConfigs) {
+      expect(config.entries, isNotEmpty, reason: config.name);
+      for (final entry in config.entries) {
+        expect(entry.title, isNotEmpty, reason: config.name);
+        expect(entry.path, startsWith('/'), reason: config.name);
+      }
+    }
+    final onePiece = mangacatalog.catalogMangaCatalogByName[
+        'Read One Piece Manga Online']!;
+    expect(onePiece.entries.length, 18);
+    expect(onePiece.entries.first.path, '/manga/one-piece/');
+    expect(onePiece.id, '1061544757733451419');
+
+    final berserk =
+        mangacatalog.catalogMangaCatalogByName['Read Berserk Manga']!;
+    expect(berserk.detailStyle, 'card');
+    expect(berserk.chapterStyle, 'table');
+    expect(berserk.chapterLinkSelector, 'a.btn-primary');
+    expect(berserk.pageStyle, 'pages');
+
+    final opm = mangacatalog.catalogMangaCatalogByName[
+        'Read One-Punch Man Manga Online']!;
+    expect(opm.titlePrefix, 'Manga: ');
+
+    final tower = mangacatalog.catalogMangaCatalogByName[
+        'Tower Of God Manga Online']!;
+    expect(tower.detailStyle, 'tower');
+    expect(tower.chapterStyle, 'tower');
   });
 
   test('gigaviewer catalog keeps its 19 sites and their collection ids', () {
