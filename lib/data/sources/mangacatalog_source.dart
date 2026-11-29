@@ -73,7 +73,7 @@ class MangaCatalogSource extends DioSource implements MangaSource {
         Manga(
           id: url,
           title: entry.title,
-          coverUrl: '',
+          coverUrl: entry.coverUrl,
           sourceId: config.id,
         ),
       );
@@ -155,7 +155,15 @@ class MangaCatalogSource extends DioSource implements MangaSource {
         : config.detailStyle == 'tower'
             ? document.querySelector('meta[property="og:image"]')
             : document.querySelector('div.flex > img');
-    final url = image?.attributes['content'] ?? image?.attributes['src'] ?? '';
+    var url = image?.attributes['content'] ?? image?.attributes['src'] ?? '';
+    // A few sites keep the older theme: the cover sits outside `div.flex`,
+    // but every one of them still publishes the same image as og:image.
+    if (url.trim().isEmpty) {
+      url = document
+              .querySelector('meta[property="og:image"]')
+              ?.attributes['content'] ??
+          '';
+    }
     return _absolute(url.trim());
   }
 

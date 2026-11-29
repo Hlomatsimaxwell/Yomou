@@ -12,7 +12,11 @@ void main() {
     name: 'Read One Piece Manga Online',
     baseUrl: 'https://ww13.readonepiece.com',
     entries: [
-      MangaCatalogEntry(title: 'One Piece', path: '/manga/one-piece/'),
+      MangaCatalogEntry(
+        title: 'One Piece',
+        path: '/manga/one-piece/',
+        coverUrl: 'https://i.imgur.com/NKmkkq1.png',
+      ),
       MangaCatalogEntry(
         title: 'Colored',
         path: '/manga/one-piece-digital-colored-comics/',
@@ -59,6 +63,7 @@ void main() {
       expect(popular, hasLength(2));
       expect(popular.first.id, 'https://ww13.readonepiece.com/manga/one-piece/');
       expect(popular.first.title, 'One Piece');
+      expect(popular.first.coverUrl, 'https://i.imgur.com/NKmkkq1.png');
       expect(popular.first.sourceId, defaultConfig.id);
 
       expect((await source.searchByTitle('colored')).single.title, 'Colored');
@@ -70,6 +75,19 @@ void main() {
       );
       expect(await source.searchByTitle('naruto'), isEmpty);
       expect(await source.getPopularManga(page: 2), isEmpty);
+    });
+  });
+
+  group('legacy markup', () {
+    test('details fall back to og:image when the cover is outside div.flex', () {
+      final source = MangaCatalogSource(columnConfig);
+      final manga = source.parseDetails('''
+        <div class="container"><h1>Tokyo Ghoul</h1></div>
+        <img src="https://cdn.tokyoghoulre.com/file/mangapill/i/4524.jpg">
+        <meta property="og:image" content="https://cdn.tokyoghoulre.com/file/mangapill/i/4524.jpg">
+      ''', 'https://ww12.tokyoghoulre.com/manga/tokyo-ghoul/');
+      expect(manga.coverUrl,
+          'https://cdn.tokyoghoulre.com/file/mangapill/i/4524.jpg');
     });
   });
 

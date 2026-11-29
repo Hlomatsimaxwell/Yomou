@@ -141,6 +141,25 @@ void main() {
     expect(tower.chapterStyle, 'tower');
   });
 
+  test('mangacatalog bakes detail-page covers into the fixed list', () {
+    final entries =
+        mangacatalog.catalogMangaCatalogConfigs.expand((c) => c.entries).toList();
+    final withCovers = entries.where((e) => e.coverUrl.isNotEmpty).toList();
+    // The dead Black Clover host and one removed Tokyo Ghoul entry have no
+    // live detail page; every other title should carry a baked cover.
+    expect(withCovers.length, greaterThanOrEqualTo(100));
+    for (final entry in withCovers) {
+      expect(entry.coverUrl, startsWith('https://'), reason: entry.title);
+    }
+    expect(
+      mangacatalog.catalogMangaCatalogByName['Read One Piece Manga Online']!
+          .entries
+          .first
+          .coverUrl,
+      'https://i.imgur.com/NKmkkq1.png',
+    );
+  });
+
   test('gigaviewer catalog keeps its 19 sites and their collection ids', () {
     expect(giga.catalogGigaViewerConfigs.length, 19);
     for (final config in giga.catalogGigaViewerConfigs) {

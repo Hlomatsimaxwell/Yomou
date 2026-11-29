@@ -6,6 +6,9 @@ Input (all local, gitignored under .data/):
   sources_catalog.json      - deduped site names, icons, languages and nsfw flags
   mangacatalog_sources.json - per-site (title, path) lists from the upstream
                               extension classes
+  mangacatalog_covers.json  - committed detail-page covers, keyed by the same
+                              site slug and path (refreshed by
+                              fetch_mangacatalog_covers.py)
 
 One generic [MangaCatalogSource] serves every bundled site. Upstream's
 multisrc driver has a few per-site markup overrides; OVERRIDES below carries
@@ -22,6 +25,7 @@ import sys
 from catalog_common import CATALOG_DIR, DATA, ROOT, bare_host, language_label
 
 OUT = CATALOG_DIR / "mangacatalog_catalog.g.dart"
+COVERS = ROOT / "tool/catalog/mangacatalog_covers.json"
 
 # Keyed by bare host. Values are merged into the generated site config; the
 # defaults in MangaCatalogSiteConfig describe the base MangaCatalog theme.
@@ -55,6 +59,7 @@ def build_entries():
     source_lists = json.load(
         open(DATA / "mangacatalog_sources.json", encoding="utf-8")
     )
+    covers = json.load(open(COVERS, encoding="utf-8"))
 
     entries = []
     for engine in engines:
@@ -77,6 +82,12 @@ def build_entries():
         if not site_list:
             print(f"warning: no mangacatalog_sources.json row for {slug}", file=sys.stderr)
             continue
+        site_covers = covers.get(slug, {})
+        site_entries = [
+            {**item, "cover": site_covers[item["path"]]}
+            if item["path"] in site_covers else item
+            for item in site_list["entries"]
+        ]
         entry = {
             "id": source["id"],
             "name": site["name"].strip() or host,
@@ -85,7 +96,7 @@ def build_entries():
             "language": language_label(site.get("langs")),
             "iconUrl": site.get("icon") or "",
             "nsfw": bool(site.get("nsfw")),
-            "entries": site_list["entries"],
+            "entries": site_entries,
         }
         entry.update(OVERRIDES.get(host, {}))
         entries.append(entry)
@@ -100,7 +111,8 @@ def render(entries):
 //
 // Built from .data/engines.json (theme: mangacatalog),
 // .data/sources_catalog.json (icons + nsfw flags) and
-// .data/mangacatalog_sources.json (each site's fixed manga list). Every
+// .data/mangacatalog_sources.json (each site's fixed manga list) and
+// tool/catalog/mangacatalog_covers.json (baked detail-page covers). Every
 // MangaCatalog engine is served by the generic [MangaCatalogSource] rather
 // than one hand-written class per site.
 //
@@ -111,7 +123,8 @@ import 'dart:convert';
 import 'package:yomou/data/models/mangacatalog_site_config.dart';
 
 /// Compact catalog payload: id, name, baseUrl, langCode, language, iconUrl,
-/// nsfw, each site's fixed manga entries, and the markup overrides.
+/// nsfw, each site's fixed manga entries (title, path, cover), and the markup
+/// overrides.
 const String kCatalogMangaCatalogJson = r\'\'\'{payload}\'\'\';
 
 List<MangaCatalogSiteConfig>? _configs;

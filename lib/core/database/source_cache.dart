@@ -65,7 +65,10 @@ class SourceCache {
     required Future<List<Manga>> Function() fetch,
   }) async {
     return _run<List<Manga>>(
-      key: '$sourceId/list/v2/$kind/$arg/$page',
+      // v3: listing rows now carry baked covers for the fixed-list catalogs.
+      // v2 rows cached by an older build had empty coverUrl values and would
+      // keep showing placeholders for a full hour after an app update.
+      key: '$sourceId/list/v3/$kind/$arg/$page',
       maxAge: kind == 'popular' ? _maxAgePopular : _maxAgeSearch,
       forceRefresh: forceRefresh,
       decode: (json) {

@@ -20,6 +20,11 @@ python3 tool/catalog/gen_gigaviewer_catalog.py
 python3 tool/catalog/gen_keyoapp_catalog.py
 python3 tool/catalog/gen_mangacatalog_catalog.py
 
+# Refresh MangaCatalog's baked grid covers from the live detail pages, then
+# regenerate (the cover file is committed, unlike the .data/ inputs).
+python3 tool/catalog/fetch_mangacatalog_covers.py
+python3 tool/catalog/gen_mangacatalog_catalog.py
+
 # Verify the committed output matches the inputs (safe in CI / pre-commit).
 python3 tool/catalog/gen_madara_catalog.py --check
 python3 tool/catalog/gen_manga_themesia_catalog.py --check
@@ -42,7 +47,7 @@ by all six generators. Teach a new language code there once.
 
 ## Inputs
 
-All under `.data/` (local only, not in git):
+All under `.data/` (local only, not in git), plus one committed cover file:
 
 | File | Used by | Contents |
 |---|---|---|
@@ -50,6 +55,7 @@ All under `.data/` (local only, not in git):
 | `sources_catalog.json` | all six | keyed by bare host: `name`, `langs`, `icon`, `nsfw` |
 | `madara_validation.json` | Madara only | per-host sweep result: `verdict`, `listingPath`, … |
 | `mangacatalog_sources.json` | MangaCatalog only | per engine slug: `baseUrl` and the fixed `entries` (`title`, `path`) list |
+| `tool/catalog/mangacatalog_covers.json` | MangaCatalog only | committed: per slug and path, the cover found on each detail page |
 
 The `.data/` host key is the bare host (`example.com`), while `engines.json`
 keeps the URL the extension actually talks to (which may include `www.` or a
@@ -125,9 +131,11 @@ saved order/flags and pick up new rows as enabled.
 4. If the new site's scans live on a hotlink-protected CDN, add that host to
    `lib/core/image_referer.dart` (the driver already sends its own site root as
    `Referer` to the reader).
-5. Run `python3 tool/catalog/gen_mangacatalog_catalog.py` and add a fixture to
-   `test/mangacatalog_source_test.dart` for any new markup shape. There is no
-   latest feed: upstream's source list is the whole catalogue.
+5. Run `python3 tool/catalog/fetch_mangacatalog_covers.py` so the new titles get
+   baked covers, then `python3 tool/catalog/gen_mangacatalog_catalog.py`.
+6. Add a fixture to `test/mangacatalog_source_test.dart` for any new markup
+   shape, including a new `detailStyle` if the cover selector changed. There is
+   no latest feed: upstream's source list is the whole catalogue.
 
 ### Madara
 

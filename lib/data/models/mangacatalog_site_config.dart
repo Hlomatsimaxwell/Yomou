@@ -142,18 +142,31 @@ class MangaCatalogSiteConfig {
 
 /// One title in a MangaCatalog site's fixed list.
 class MangaCatalogEntry {
-  const MangaCatalogEntry({required this.title, required this.path});
+  const MangaCatalogEntry({
+    required this.title,
+    required this.path,
+    this.coverUrl = '',
+  });
 
   final String title;
 
   /// Path relative to the site root, e.g. `/manga/one-piece/`.
   final String path;
 
+  /// Cover baked in from the detail page by the catalog generator, so the
+  /// fixed-list grid needs no per-title network requests.
+  final String coverUrl;
+
   factory MangaCatalogEntry.fromJson(Map<String, dynamic> json) =>
       MangaCatalogEntry(
         title: json['title'] as String,
         path: json['path'] as String,
+        coverUrl: json['cover'] as String? ?? '',
       );
 
-  Map<String, dynamic> toJson() => {'title': title, 'path': path};
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'path': path,
+        if (coverUrl.isNotEmpty) 'cover': coverUrl,
+      };
 }
