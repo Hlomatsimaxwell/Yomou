@@ -40,6 +40,9 @@ class ImageReferer {
     'cdn.readonepiece.com': 'https://ww13.readonepiece.com/',
     'cdn.readberserk.com': 'https://readberserk.com/',
     'cdn.readopm.com': 'https://ww7.readopm.com/',
+    // Yiimanga's ManhwaBuddy CDNs answer 500 to a bare request and 200 when
+    // the site root is sent as referer.
+    'manhwabuddy.com': 'https://manhwabuddy.com/',
   };
 
   /// Path prefix -> the referer that host expects, for sources whose image host

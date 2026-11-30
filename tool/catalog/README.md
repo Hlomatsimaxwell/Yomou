@@ -1,8 +1,9 @@
 # Source catalog generators
 
 The bundled generic sources (Madara + MangaThemesia + ZeistManga + GigaViewer +
-Keyoapp + MangaCatalog) are generated from local, gitignored `.data/` JSON. The generated
-`.g.dart` files are **committed** — a commit ships the Dart, not the JSON.
+Keyoapp + MangaCatalog + Yiimanga) are generated from local, gitignored `.data/`
+JSON. The generated `.g.dart` files are **committed** — a commit ships the
+Dart, not the JSON.
 
 > Every `lib/data/sources/catalog/*.g.dart` file says "do not edit by hand".
 > Change the inputs or the generator, then regenerate.
@@ -19,6 +20,7 @@ python3 tool/catalog/gen_zeistmanga_catalog.py
 python3 tool/catalog/gen_gigaviewer_catalog.py
 python3 tool/catalog/gen_keyoapp_catalog.py
 python3 tool/catalog/gen_mangacatalog_catalog.py
+python3 tool/catalog/gen_yiimanga_catalog.py
 
 # Refresh MangaCatalog's baked grid covers from the live detail pages, then
 # regenerate (the cover file is committed, unlike the .data/ inputs).
@@ -32,18 +34,19 @@ python3 tool/catalog/gen_zeistmanga_catalog.py --check
 python3 tool/catalog/gen_gigaviewer_catalog.py --check
 python3 tool/catalog/gen_keyoapp_catalog.py --check
 python3 tool/catalog/gen_mangacatalog_catalog.py --check
+python3 tool/catalog/gen_yiimanga_catalog.py --check
 ```
 
 Then, because the payload feeds the runtime source registry:
 
 ```bash
 flutter test test/catalog_integrity_test.dart test/keyoapp_source_test.dart \
-  test/mangacatalog_source_test.dart
+  test/mangacatalog_source_test.dart test/yiimanga_source_test.dart
 flutter analyze
 ```
 
 `catalog_common.py` holds the language-code table and host normalisation shared
-by all six generators. Teach a new language code there once.
+by all seven generators. Teach a new language code there once.
 
 ## Inputs
 
@@ -51,8 +54,8 @@ All under `.data/` (local only, not in git), plus one committed cover file:
 
 | File | Used by | Contents |
 |---|---|---|
-| `engines.json` | all six | extension engines: `theme`, and `sources[]` with `id`, `language`, `homeUrl` |
-| `sources_catalog.json` | all six | keyed by bare host: `name`, `langs`, `icon`, `nsfw` |
+| `engines.json` | all seven | extension engines: `theme`, and `sources[]` with `id`, `language`, `homeUrl` |
+| `sources_catalog.json` | all seven | keyed by bare host: `name`, `langs`, `icon`, `nsfw` |
 | `madara_validation.json` | Madara only | per-host sweep result: `verdict`, `listingPath`, … |
 | `mangacatalog_sources.json` | MangaCatalog only | per engine slug: `baseUrl` and the fixed `entries` (`title`, `path`) list |
 | `tool/catalog/mangacatalog_covers.json` | MangaCatalog only | committed: per slug and path, the cover found on each detail page |
@@ -136,6 +139,21 @@ saved order/flags and pick up new rows as enabled.
 6. Add a fixture to `test/mangacatalog_source_test.dart` for any new markup
    shape, including a new `detailStyle` if the cover selector changed. There is
    no latest feed: upstream's source list is the whole catalogue.
+
+### Yiimanga (one multisrc driver, three detail generations)
+
+1. Add the usual `sources_catalog.json` row and a `theme: yiimanga` engine,
+   copying the numeric source id verbatim.
+2. Add an entry to `OVERRIDES` in `gen_yiimanga_catalog.py`, keyed by bare host,
+   for any upstream subclass override: `mangaPath`, `searchParam`,
+   `popularPath`, `popularStyle: home` for a home-page carousel, `detailStyle`
+   (`main-info` / `post-title` / `manga-detail`), `genrePath`, `genrePageStyle`
+   and `genreMode`. The parser has no host checks.
+3. Run `python3 tool/catalog/gen_yiimanga_catalog.py`. Genre labels are read
+   from the site's own genre links at runtime; the Spanish sites instead use
+   the fixed `spanishGenres` table from upstream.
+4. Add a fixture to `test/yiimanga_source_test.dart` for any new markup shape,
+   including a new detail or chapter generation.
 
 ### Madara
 

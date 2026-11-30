@@ -8,6 +8,7 @@ import 'package:yomou/data/sources/catalog/gigaviewer_catalog.g.dart' as giga;
 import 'package:yomou/data/sources/catalog/keyoapp_catalog.g.dart' as keyo;
 import 'package:yomou/data/sources/catalog/mangacatalog_catalog.g.dart'
     as mangacatalog;
+import 'package:yomou/data/sources/catalog/yiimanga_catalog.g.dart' as yiimanga;
 
 /// Guards the hand-off between the generated catalogs and the runtime registry.
 ///
@@ -24,6 +25,7 @@ void main() {
     'gigaviewer': giga.catalogGigaViewerConfigs,
     'keyoapp': keyo.catalogKeyoappConfigs,
     'mangacatalog': mangacatalog.catalogMangaCatalogConfigs,
+    'yiimanga': yiimanga.catalogYiimangaConfigs,
   };
 
   test('generated catalogs are non-empty with unique ids and names', () {
@@ -86,6 +88,10 @@ void main() {
       expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
     }
     for (final row in mangacatalog.catalogMangaCatalogSourceRows) {
+      expect(row['isEnabled'], true, reason: row['name'] as String);
+      expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
+    }
+    for (final row in yiimanga.catalogYiimangaSourceRows) {
       expect(row['isEnabled'], true, reason: row['name'] as String);
       expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
     }
@@ -158,6 +164,33 @@ void main() {
           .coverUrl,
       'https://i.imgur.com/NKmkkq1.png',
     );
+  });
+
+  test('yiimanga catalog keeps its paths and markup overrides', () {
+    expect(yiimanga.catalogYiimangaConfigs.length, 12);
+
+    final porn = yiimanga.catalogYiimangaByName['4PornComic']!;
+    expect(porn.id, '3992984777516935224');
+    expect(porn.mangaPath, 'comic');
+    expect(porn.searchParam, 'q');
+    expect(porn.popularPath, 'porn-comics');
+
+    final buddy = yiimanga.catalogYiimangaByName['ManhwaBuddy']!;
+    expect(buddy.popularStyle, 'home');
+    expect(buddy.popularPath, isEmpty);
+
+    final toonGod = yiimanga.catalogYiimangaByName['ToonGod (Unoriginal)']!;
+    expect(toonGod.genrePageStyle, 'number');
+    expect(toonGod.popularPath, 'webtoons');
+
+    final leer = yiimanga.catalogYiimangaByName['LeerManhwas']!;
+    expect(leer.langCode, 'es');
+    expect(leer.genrePath, 'genero');
+    expect(leer.genreMode, 'spanish');
+
+    final yaoi = yiimanga.catalogYiimangaByName['YaoiScan (Unoriginal)']!;
+    expect(yaoi.mangaPath, 'read');
+    expect(yaoi.detailStyle, 'post-title');
   });
 
   test('gigaviewer catalog keeps its 19 sites and their collection ids', () {
