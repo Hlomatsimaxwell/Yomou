@@ -9,6 +9,7 @@ import 'package:yomou/data/sources/catalog/keyoapp_catalog.g.dart' as keyo;
 import 'package:yomou/data/sources/catalog/mangacatalog_catalog.g.dart'
     as mangacatalog;
 import 'package:yomou/data/sources/catalog/yiimanga_catalog.g.dart' as yiimanga;
+import 'package:yomou/data/sources/catalog/mangahub_catalog.g.dart' as mangahub;
 
 /// Guards the hand-off between the generated catalogs and the runtime registry.
 ///
@@ -26,6 +27,7 @@ void main() {
     'keyoapp': keyo.catalogKeyoappConfigs,
     'mangacatalog': mangacatalog.catalogMangaCatalogConfigs,
     'yiimanga': yiimanga.catalogYiimangaConfigs,
+    'mangahub': mangahub.catalogMangahubConfigs,
   };
 
   test('generated catalogs are non-empty with unique ids and names', () {
@@ -95,6 +97,10 @@ void main() {
       expect(row['isEnabled'], true, reason: row['name'] as String);
       expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
     }
+    for (final row in mangahub.catalogMangahubSourceRows) {
+      expect(row['isEnabled'], true, reason: row['name'] as String);
+      expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
+    }
   });
 
   test('keyoapp catalog keeps both markup generations and their overrides', () {
@@ -124,8 +130,8 @@ void main() {
         expect(entry.path, startsWith('/'), reason: config.name);
       }
     }
-    final onePiece = mangacatalog.catalogMangaCatalogByName[
-        'Read One Piece Manga Online']!;
+    final onePiece =
+        mangacatalog.catalogMangaCatalogByName['Read One Piece Manga Online']!;
     expect(onePiece.entries.length, 18);
     expect(onePiece.entries.first.path, '/manga/one-piece/');
     expect(onePiece.id, '1061544757733451419');
@@ -137,19 +143,20 @@ void main() {
     expect(berserk.chapterLinkSelector, 'a.btn-primary');
     expect(berserk.pageStyle, 'pages');
 
-    final opm = mangacatalog.catalogMangaCatalogByName[
-        'Read One-Punch Man Manga Online']!;
+    final opm = mangacatalog
+        .catalogMangaCatalogByName['Read One-Punch Man Manga Online']!;
     expect(opm.titlePrefix, 'Manga: ');
 
-    final tower = mangacatalog.catalogMangaCatalogByName[
-        'Tower Of God Manga Online']!;
+    final tower =
+        mangacatalog.catalogMangaCatalogByName['Tower Of God Manga Online']!;
     expect(tower.detailStyle, 'tower');
     expect(tower.chapterStyle, 'tower');
   });
 
   test('mangacatalog bakes detail-page covers into the fixed list', () {
-    final entries =
-        mangacatalog.catalogMangaCatalogConfigs.expand((c) => c.entries).toList();
+    final entries = mangacatalog.catalogMangaCatalogConfigs
+        .expand((c) => c.entries)
+        .toList();
     final withCovers = entries.where((e) => e.coverUrl.isNotEmpty).toList();
     // The dead Black Clover host and one removed Tokyo Ghoul entry have no
     // live detail page; every other title should carry a baked cover.
@@ -158,7 +165,8 @@ void main() {
       expect(entry.coverUrl, startsWith('https://'), reason: entry.title);
     }
     expect(
-      mangacatalog.catalogMangaCatalogByName['Read One Piece Manga Online']!
+      mangacatalog
+          .catalogMangaCatalogByName['Read One Piece Manga Online']!
           .entries
           .first
           .coverUrl,
@@ -193,6 +201,29 @@ void main() {
     expect(yaoi.detailStyle, 'post-title');
   });
 
+  test('mangahub catalog keeps all eleven English sites on one driver', () {
+    expect(mangahub.catalogMangahubConfigs.length, 11);
+    for (final config in mangahub.catalogMangahubConfigs) {
+      expect(config.langCode, 'en', reason: config.name);
+      expect(config.mangaPath, 'manga', reason: config.name);
+      expect(config.chapterPath, 'chapter', reason: config.name);
+    }
+    final hub = mangahub.catalogMangahubByName['MangaHub.io']!;
+    expect(hub.baseUrl, 'https://mangahub.io');
+    expect(hub.id, '4758858684982406533');
+    expect(
+      hub.pageUrl('/manga/martial-peak'),
+      'https://mangahub.io/manga/martial-peak',
+    );
+    // Home pages link to sibling white-label hosts; keep those ids absolute.
+    expect(
+      mangahub.catalogMangahubByName['MangaFox.fun']!.pageUrl(
+        'https://mangahub.us/manga/radiant',
+      ),
+      'https://mangahub.us/manga/radiant',
+    );
+  });
+
   test('gigaviewer catalog keeps its 19 sites and their collection ids', () {
     expect(giga.catalogGigaViewerConfigs.length, 19);
     for (final config in giga.catalogGigaViewerConfigs) {
@@ -212,7 +243,9 @@ void main() {
     final action = giga.catalogGigaViewerByName['Comic Action']!;
     expect(action.seriesListIds, contains('14079602755641808866'));
     expect(action.filterOptions.first.label, '連載作品');
-    expect(giga.catalogGigaViewerByName['Zenon']!.unavailableWhenStatusNull,
-        isTrue);
+    expect(
+      giga.catalogGigaViewerByName['Zenon']!.unavailableWhenStatusNull,
+      isTrue,
+    );
   });
 }

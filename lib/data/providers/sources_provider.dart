@@ -40,6 +40,7 @@ import '../sources/gigaviewer_source.dart';
 import '../sources/keyoapp_source.dart';
 import '../sources/mangacatalog_source.dart';
 import '../sources/yiimanga_source.dart';
+import '../sources/mangahub_source.dart';
 import '../models/madara_site_config.dart';
 import '../sources/catalog/madara_catalog.g.dart';
 import '../sources/catalog/manga_themesia_catalog.g.dart';
@@ -48,6 +49,7 @@ import '../sources/catalog/gigaviewer_catalog.g.dart';
 import '../sources/catalog/keyoapp_catalog.g.dart';
 import '../sources/catalog/mangacatalog_catalog.g.dart';
 import '../sources/catalog/yiimanga_catalog.g.dart';
+import '../sources/catalog/mangahub_catalog.g.dart';
 
 // 1. THE SOURCE REGISTRY
 //
@@ -177,6 +179,10 @@ MangaSource getSourceByName(String name) {
   final yiimangaConfig = catalogYiimangaByName[name];
   if (yiimangaConfig != null) {
     return _shared(yiimangaConfig.id, () => YiimangaSource(yiimangaConfig));
+  }
+  final mangahubConfig = catalogMangahubByName[name];
+  if (mangahubConfig != null) {
+    return _shared(mangahubConfig.id, () => MangahubSource(mangahubConfig));
   }
   switch (name) {
     case 'MangaDex': // <--- 2. ADD THIS CASE
@@ -326,6 +332,10 @@ MangaSource? getSourceBySourceId(String sourceId) {
   final yiimangaConfig = catalogYiimangaById[sourceId];
   if (yiimangaConfig != null) {
     return _shared(yiimangaConfig.id, () => YiimangaSource(yiimangaConfig));
+  }
+  final mangahubConfig = catalogMangahubById[sourceId];
+  if (mangahubConfig != null) {
+    return _shared(mangahubConfig.id, () => MangahubSource(mangahubConfig));
   }
   if (sourceId.startsWith('mangaball-')) {
     // The map is keyed by code and holds the language name, so the code is
@@ -830,6 +840,8 @@ class SourcesNotifier extends StateNotifier<List<Map<String, dynamic>>> {
     ...catalogMangaCatalogSourceRows,
     // Bundled Yiimanga catalog: one multisrc driver behind every site.
     ...catalogYiimangaSourceRows,
+    // Bundled Mangahub catalog: one multisrc driver behind every site.
+    ...catalogMangahubSourceRows,
   ];
 
   Future<void> _loadFromPrefs() async {
