@@ -350,6 +350,17 @@ class MainActivity : FlutterActivity() {
                         "white" -> "com.stunna.manga_reader.AliasWhite"
                         "bw" -> "com.stunna.manga_reader.AliasBW"
                         "white_blue" -> "com.stunna.manga_reader.AliasWhiteBlue"
+                        "aurora" -> "com.stunna.manga_reader.AliasAurora"
+                        "cyan" -> "com.stunna.manga_reader.AliasCyan"
+                        "deep_orange" -> "com.stunna.manga_reader.AliasDeepOrange"
+                        "deep_red" -> "com.stunna.manga_reader.AliasDeepRed"
+                        "dreamy" -> "com.stunna.manga_reader.AliasDreamy"
+                        "lime" -> "com.stunna.manga_reader.AliasLime"
+                        "mint" -> "com.stunna.manga_reader.AliasMint"
+                        "purple_glass" -> "com.stunna.manga_reader.AliasPurpleGlass"
+                        "sunset" -> "com.stunna.manga_reader.AliasSunset"
+                        "violet" -> "com.stunna.manga_reader.AliasViolet"
+                        "yellow" -> "com.stunna.manga_reader.AliasYellow"
                         else -> "com.stunna.manga_reader.MainActivity"
                     }
                     try {
@@ -363,6 +374,17 @@ class MainActivity : FlutterActivity() {
                             "com.stunna.manga_reader.AliasWhite",
                             "com.stunna.manga_reader.AliasBW",
                             "com.stunna.manga_reader.AliasWhiteBlue",
+                            "com.stunna.manga_reader.AliasAurora",
+                            "com.stunna.manga_reader.AliasCyan",
+                            "com.stunna.manga_reader.AliasDeepOrange",
+                            "com.stunna.manga_reader.AliasDeepRed",
+                            "com.stunna.manga_reader.AliasDreamy",
+                            "com.stunna.manga_reader.AliasLime",
+                            "com.stunna.manga_reader.AliasMint",
+                            "com.stunna.manga_reader.AliasPurpleGlass",
+                            "com.stunna.manga_reader.AliasSunset",
+                            "com.stunna.manga_reader.AliasViolet",
+                            "com.stunna.manga_reader.AliasYellow",
                             "com.stunna.manga_reader.AliasLight"
                         )
                         for (name in components) {
@@ -392,6 +414,17 @@ class MainActivity : FlutterActivity() {
                             isEnabled("com.stunna.manga_reader.AliasWhite") -> "white"
                             isEnabled("com.stunna.manga_reader.AliasBW") -> "bw"
                             isEnabled("com.stunna.manga_reader.AliasWhiteBlue") -> "white_blue"
+                            isEnabled("com.stunna.manga_reader.AliasAurora") -> "aurora"
+                            isEnabled("com.stunna.manga_reader.AliasCyan") -> "cyan"
+                            isEnabled("com.stunna.manga_reader.AliasDeepOrange") -> "deep_orange"
+                            isEnabled("com.stunna.manga_reader.AliasDeepRed") -> "deep_red"
+                            isEnabled("com.stunna.manga_reader.AliasDreamy") -> "dreamy"
+                            isEnabled("com.stunna.manga_reader.AliasLime") -> "lime"
+                            isEnabled("com.stunna.manga_reader.AliasMint") -> "mint"
+                            isEnabled("com.stunna.manga_reader.AliasPurpleGlass") -> "purple_glass"
+                            isEnabled("com.stunna.manga_reader.AliasSunset") -> "sunset"
+                            isEnabled("com.stunna.manga_reader.AliasViolet") -> "violet"
+                            isEnabled("com.stunna.manga_reader.AliasYellow") -> "yellow"
                             // Legacy dark/light picker: treat the old light
                             // alias as the white variant it now renders.
                             isEnabled("com.stunna.manga_reader.AliasLight") -> "white"

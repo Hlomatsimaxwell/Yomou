@@ -62,387 +62,410 @@ class AppearanceSettingsScreen extends ConsumerWidget {
       // their own padding make up the difference. Asking for the same margin
       // here keeps the title on that line instead of 8px inside it.
       appBar: SettingsAppBar(title: l.appearanceTitle, contentMargin: 24),
-      body: CappedContentWidth(child: SettingsRows(child: ListView(
-      // Everything in this pane starts on one guide: 24px from the column's
-      // edge, which is this 8 plus the 16 that a ListTile or a section header
-      // insets itself by. The carousel below asks for the same 8 for the same
-      // reason, so its cards line up with the rows instead of stepping in.
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-      children: [
-        // Color Scheme Carousel
-        //
-        // The first heading in the pane, so it opens it rather than dividing
-        // it: no rule above it. Every heading below it carries one, and all of
-        // them bleed 8 -- the list's own side padding -- so their rules reach
-        // the pane's edges instead of stopping at the rows' inset.
-        M3SectionHeader(
-          title: l.appearanceColorScheme,
-          dividerAbove: false,
-          bleed: 8,
-        ),
-        SizedBox(
-          // Room for the 116px mini-UI card plus its label.
-          height: 148,
+      body: CappedContentWidth(
+        child: SettingsRows(
           child: ListView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            // 12 rather than 8: the list this sits in already contributes 8,
-            // and each card adds 4 of its own, which puts the first card's edge
-            // on the same 24 as the rows under it. Each card also gives 4 to
-            // the gap it shares with its neighbour, so two cards sit 8 apart.
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            // Everything in this pane starts on one guide: 24px from the column's
+            // edge, which is this 8 plus the 16 that a ListTile or a section header
+            // insets itself by. The carousel below asks for the same 8 for the same
+            // reason, so its cards line up with the rows instead of stepping in.
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
             children: [
-              _SchemePreset(
-                name: 'Azure',
-                isActive: settings.colorScheme == 'Azure',
-                onTap: () => notifier.setColorScheme('Azure'),
+              // Color Scheme Carousel
+              //
+              // The first heading in the pane, so it opens it rather than dividing
+              // it: no rule above it. Every heading below it carries one, and all of
+              // them bleed 8 -- the list's own side padding -- so their rules reach
+              // the pane's edges instead of stopping at the rows' inset.
+              M3SectionHeader(
+                title: l.appearanceColorScheme,
+                dividerAbove: false,
+                bleed: 8,
               ),
-              _SchemePreset(
-                name: 'Violet',
-                isActive: settings.colorScheme == 'Violet',
-                onTap: () => notifier.setColorScheme('Violet'),
+              SizedBox(
+                // Room for the 116px mini-UI card plus its label.
+                height: 148,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  // 12 rather than 8: the list this sits in already contributes 8,
+                  // and each card adds 4 of its own, which puts the first card's edge
+                  // on the same 24 as the rows under it. Each card also gives 4 to
+                  // the gap it shares with its neighbour, so two cards sit 8 apart.
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  children: [
+                    _SchemePreset(
+                      name: 'Azure',
+                      isActive: settings.colorScheme == 'Azure',
+                      onTap: () => notifier.setColorScheme('Azure'),
+                    ),
+                    _SchemePreset(
+                      name: 'Violet',
+                      isActive: settings.colorScheme == 'Violet',
+                      onTap: () => notifier.setColorScheme('Violet'),
+                    ),
+                    _SchemePreset(
+                      name: 'Tangerine',
+                      isActive: settings.colorScheme == 'Tangerine',
+                      onTap: () => notifier.setColorScheme('Tangerine'),
+                    ),
+                    _SchemePreset(
+                      name: 'Teal',
+                      isActive: settings.colorScheme == 'Teal',
+                      onTap: () => notifier.setColorScheme('Teal'),
+                    ),
+                    _SchemePreset(
+                      name: 'Monochrome',
+                      isActive: settings.colorScheme == 'Monochrome',
+                      onTap: () => notifier.setColorScheme('Monochrome'),
+                    ),
+                    // The rest of the row. Every preset is named for the colour it
+                    // actually paints now: the earlier names were character names
+                    // whose swatches paired up and read as the same scheme twice.
+                    _SchemePreset(
+                      name: 'Crimson',
+                      isActive: settings.colorScheme == 'Crimson',
+                      onTap: () => notifier.setColorScheme('Crimson'),
+                    ),
+                    _SchemePreset(
+                      name: 'Sepia',
+                      isActive: settings.colorScheme == 'Sepia',
+                      onTap: () => notifier.setColorScheme('Sepia'),
+                    ),
+                    _SchemePreset(
+                      name: 'Cyan',
+                      isActive: settings.colorScheme == 'Cyan',
+                      onTap: () => notifier.setColorScheme('Cyan'),
+                    ),
+                    _SchemePreset(
+                      name: 'Emerald',
+                      isActive: settings.colorScheme == 'Emerald',
+                      onTap: () => notifier.setColorScheme('Emerald'),
+                    ),
+                    _SchemePreset(
+                      name: 'Amber',
+                      isActive: settings.colorScheme == 'Amber',
+                      onTap: () => notifier.setColorScheme('Amber'),
+                    ),
+                    _SchemePreset(
+                      name: 'Lavender',
+                      isActive: settings.colorScheme == 'Lavender',
+                      onTap: () => notifier.setColorScheme('Lavender'),
+                    ),
+                    _SchemePreset(
+                      name: 'Rose',
+                      isActive: settings.colorScheme == 'Rose',
+                      onTap: () => notifier.setColorScheme('Rose'),
+                    ),
+                  ],
+                ),
               ),
-              _SchemePreset(
-                name: 'Tangerine',
-                isActive: settings.colorScheme == 'Tangerine',
-                onTap: () => notifier.setColorScheme('Tangerine'),
+
+              // The theme rows sit directly under the picker: the carousel above is
+              // already their heading, and a second label over three rows nobody
+              // mistakes for anything else was only a line of noise between them.
+              ListTile(
+                leading: const KotatsuIcon('ic_theme_mode'),
+                title: Text(l.appearanceThemeTitle),
+                subtitle: Text(_themeModeLabel(l, settings.themeMode)),
+                onTap: () =>
+                    _showThemeModeSelector(context, ref, settings, notifier),
               ),
-              _SchemePreset(
-                name: 'Teal',
-                isActive: settings.colorScheme == 'Teal',
-                onTap: () => notifier.setColorScheme('Teal'),
+              // App Icon selector. Shows a row for each bundled launcher icon
+              // (gold, blue, white, B&W, white/blue) with a live preview and the
+              // current selection marked. Only supported on Android for now; on
+              // other platforms the tile is hidden.
+              if (AppIconService.isSupported)
+                ListTile(
+                  leading: const Icon(MdiIcons.application, size: 24),
+                  title: const Text('App Icon'),
+                  subtitle: const Text('Choose the launcher icon artwork'),
+                  onTap: () => _showAppIconSelector(context),
+                ),
+              // Only meaningful against a dark background, so it is offered only
+              // when one is showing: a switch that changes nothing reads as broken.
+              if (Theme.of(context).brightness == Brightness.dark)
+                SwitchListTile(
+                  secondary: const KotatsuIcon('ic_dark_mode'),
+                  title: Text(l.appearanceAmoledBlack),
+                  subtitle: Text(l.appearanceAmoledBlackSubtitle),
+                  value: settings.amoledBlack,
+                  onChanged: (_) => notifier.toggleBool('amoledBlack'),
+                ),
+              ListTile(
+                leading: const KotatsuIcon('ic_language'),
+                title: Text(l.appearanceLanguageTitle),
+                subtitle: Text(_languageLabel(l, settings.language)),
+                onTap: () =>
+                    _showLanguageSelector(context, ref, settings, notifier),
               ),
-              _SchemePreset(
-                name: 'Monochrome',
-                isActive: settings.colorScheme == 'Monochrome',
-                onTap: () => notifier.setColorScheme('Monochrome'),
+              // Display size. Scales the whole interface rather than just text, the
+              // way Android's own Display size does, and reads out the percentage on
+              // the label's line like the grid-size slider below.
+              ListTile(
+                key: const ValueKey('displaySizeRow'),
+                leading: const Icon(Icons.format_size, size: 24),
+                title: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      l.appearanceDisplaySizeTitle,
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                    Text(
+                      '${(settings.uiScale * 100).round()}%',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ),
+                subtitle: SizedBox(
+                  height: 48,
+                  child: SliderTheme(
+                    data: SliderTheme.of(
+                      context,
+                    ).copyWith(padding: const EdgeInsets.only(right: 16)),
+                    child: Slider(
+                      value: settings.uiScale,
+                      // Symmetric around the default, so 100% sits in the middle of
+                      // the track rather than three quarters along it: the app's own
+                      // size is the resting point, and both directions are a move
+                      // away from it. 5% steps keep the readout honest.
+                      min: 0.75,
+                      max: 1.25,
+                      divisions: 10,
+                      onChanged: (v) => notifier.setUiScale(v),
+                    ),
+                  ),
+                ),
               ),
-              // The rest of the row. Every preset is named for the colour it
-              // actually paints now: the earlier names were character names
-              // whose swatches paired up and read as the same scheme twice.
-              _SchemePreset(
-                name: 'Crimson',
-                isActive: settings.colorScheme == 'Crimson',
-                onTap: () => notifier.setColorScheme('Crimson'),
+
+              // Effects Section
+              //
+              // The three sensory switches together: what the surface looks like
+              // in motion, whether it moves at all, and whether it taps back.
+              M3SectionHeader(title: l.appearanceSectionEffects, bleed: 8),
+              SwitchListTile(
+                secondary: const Icon(Icons.nights_stay_outlined),
+                title: const Text('Warmer night reading'),
+                subtitle: const Text(
+                  'Adds warmth automatically in nighttime reading',
+                ),
+                value: settings.readerWarmNight,
+                onChanged: (_) =>
+                    notifier.setReaderWarmNight(!settings.readerWarmNight),
               ),
-              _SchemePreset(
-                name: 'Sepia',
-                isActive: settings.colorScheme == 'Sepia',
-                onTap: () => notifier.setColorScheme('Sepia'),
+              SwitchListTile(
+                secondary: const KotatsuIcon('ic_blur'),
+                title: Text(l.appearanceFrostedGlass),
+                subtitle: Text(l.appearanceFrostedGlassSubtitle),
+                value: settings.useFrostedGlass,
+                onChanged: (_) => notifier.toggleBool('useFrostedGlass'),
               ),
-              _SchemePreset(
-                name: 'Cyan',
-                isActive: settings.colorScheme == 'Cyan',
-                onTap: () => notifier.setColorScheme('Cyan'),
+              SwitchListTile(
+                secondary: const KotatsuIcon('ic_motion_pause'),
+                title: Text(l.appearanceReduceMotion),
+                subtitle: Text(l.appearanceReduceMotionSubtitle),
+                value: settings.reduceMotion,
+                onChanged: (_) => notifier.toggleBool('reduceMotion'),
               ),
-              _SchemePreset(
-                name: 'Emerald',
-                isActive: settings.colorScheme == 'Emerald',
-                onTap: () => notifier.setColorScheme('Emerald'),
+              SwitchListTile(
+                secondary: const KotatsuIcon('ic_vibrate'),
+                title: Text(l.appearanceHaptics),
+                subtitle: Text(l.appearanceHapticsSubtitle),
+                value: settings.hapticsEnabled,
+                onChanged: (_) => notifier.toggleBool('hapticsEnabled'),
               ),
-              _SchemePreset(
-                name: 'Amber',
-                isActive: settings.colorScheme == 'Amber',
-                onTap: () => notifier.setColorScheme('Amber'),
+
+              // Manga List Section
+              M3SectionHeader(title: l.appearanceSectionMangaList, bleed: 8),
+              ListTile(
+                leading: const KotatsuIcon('ic_list'),
+                title: Text(l.appearanceListModeTitle),
+                subtitle: Text(_listModeLabel(l, settings.listMode)),
+                onTap: () =>
+                    _showListModeSelector(context, ref, settings, notifier),
               ),
-              _SchemePreset(
-                name: 'Lavender',
-                isActive: settings.colorScheme == 'Lavender',
-                onTap: () => notifier.setColorScheme('Lavender'),
+              ListTile(
+                key: const ValueKey('gridSizeRow'),
+                leading: const KotatsuIcon('ic_grid'),
+                // Name and value share the label's line, at opposite ends, instead of
+                // being spliced into one string: the percent is a reading of the
+                // slider under it, not part of the setting's name.
+                title: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      l.appearanceGridSizeTitle,
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                    Text(
+                      '${settings.gridSize.round()}%',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ),
+                subtitle: SizedBox(
+                  // Material's slider box is 48 high, and it takes that height from
+                  // its padding: the padding below is only the track's own end gap,
+                  // so the 48 is stated here instead of being left to follow from it.
+                  height: 48,
+                  child: SliderTheme(
+                    // Material insets the track by half a thumb at each end so a
+                    // thumb at either extreme still sits inside it. Kotatsu's own
+                    // grid-size slider keeps a 16 step at the end instead, and the
+                    // end it keeps it at is the trailing one: the track stops short
+                    // of the edge the value above it ends on and the switches below
+                    // sit their thumbs against, so the row's own measure reads as
+                    // ending where the control does rather than running off it.
+                    data: SliderTheme.of(
+                      context,
+                    ).copyWith(padding: const EdgeInsets.only(right: 16)),
+                    child: Slider(
+                      value: settings.gridSize,
+                      min: 50,
+                      max: 150,
+                      onChanged: (v) => notifier.setGridSize(v),
+                    ),
+                  ),
+                ),
               ),
-              _SchemePreset(
-                name: 'Rose',
-                isActive: settings.colorScheme == 'Rose',
-                onTap: () => notifier.setColorScheme('Rose'),
+              SwitchListTile(
+                secondary: const KotatsuIcon('ic_filter_menu'),
+                title: Text(l.appearanceQuickFilters),
+                subtitle: Text(l.appearanceQuickFiltersSubtitle),
+                value: settings.showQuickFilters,
+                onChanged: (_) => notifier.toggleBool('showQuickFilters'),
               ),
+              SwitchListTile(
+                secondary: const KotatsuIcon('ic_timelapse'),
+                title: Text(l.appearanceReadingProgress),
+                subtitle: Text(l.appearanceReadingProgressSubtitle),
+                value: settings.showReadingProgress,
+                onChanged: (_) => notifier.toggleBool('showReadingProgress'),
+              ),
+              SwitchListTile(
+                secondary: const KotatsuIcon('ic_badges'),
+                title: Text(l.appearanceBadges),
+                subtitle: Text(l.appearanceBadgesSubtitle),
+                value: settings.showListBadges,
+                onChanged: (_) => notifier.toggleBool('showListBadges'),
+              ),
+
+              // Details Section
+              M3SectionHeader(title: l.appearanceDetails, bleed: 8),
+              SwitchListTile(
+                secondary: const KotatsuIcon('ic_expand_more'),
+                title: Text(l.appearanceCollapseDescription),
+                value: settings.collapseDescription,
+                onChanged: (_) => notifier.toggleBool('collapseDescription'),
+              ),
+              SwitchListTile(
+                secondary: const KotatsuIcon('ic_images'),
+                title: Text(l.appearancePagesThumbnails),
+                subtitle: Text(l.appearancePagesThumbnailsSubtitle),
+                value: settings.showPagesThumbnails,
+                onChanged: (_) => notifier.toggleBool('showPagesThumbnails'),
+              ),
+              ListTile(
+                leading: const KotatsuIcon('ic_list_detailed'),
+                title: Text(l.appearanceDefaultTabTitle),
+                subtitle: Text(_tabLabel(l, settings.defaultTab)),
+                onTap: () =>
+                    _showDefaultTabSelector(context, ref, settings, notifier),
+              ),
+
+              // Main Screen Section
+              M3SectionHeader(title: l.appearanceSectionMainScreen, bleed: 8),
+              ListTile(
+                leading: const KotatsuIcon('ic_suggestion'),
+                title: Text(l.appearanceSearchSuggestionsTitle),
+                subtitle: Text(_suggestionSummary(context, settings)),
+                onTap: () => _showSearchSuggestionsSheet(
+                  context,
+                  ref,
+                  settings,
+                  notifier,
+                ),
+              ),
+              ListTile(
+                leading: const KotatsuIcon('ic_drawer_menu'),
+                title: Text(l.appearanceMainSectionsTitle),
+                subtitle: Text(l.appearanceMainSectionsSubtitle),
+                onTap: () =>
+                    _showMainSectionsSheet(context, ref, settings, notifier),
+              ),
+              SwitchListTile(
+                secondary: const KotatsuIcon('ic_add'),
+                title: Text(l.appearanceFloatingContinue),
+                value: settings.showFloatingContinueButton,
+                onChanged: (_) =>
+                    notifier.toggleBool('showFloatingContinueButton'),
+              ),
+              SwitchListTile(
+                secondary: const KotatsuIcon('ic_tag'),
+                title: Text(l.appearanceNavLabels),
+                value: settings.showNavLabels,
+                onChanged: (_) => notifier.toggleBool('showNavLabels'),
+              ),
+              SwitchListTile(
+                secondary: const KotatsuIcon('ic_nav_bar'),
+                title: Text(l.appearanceFloatingNav),
+                value: settings.useFloatingNavBar,
+                onChanged: (_) => notifier.toggleBool('useFloatingNavBar'),
+              ),
+              SwitchListTile(
+                secondary: const KotatsuIcon('ic_pin'),
+                title: Text(l.appearancePinNav),
+                subtitle: Text(l.appearancePinNavSubtitle),
+                value: settings.pinNavUiOnScroll,
+                onChanged: (_) => notifier.toggleBool('pinNavUiOnScroll'),
+              ),
+              SwitchListTile(
+                secondary: const KotatsuIcon('ic_alert_outline'),
+                title: Text(l.appearanceExitConfirmation),
+                subtitle: Text(l.appearanceExitConfirmationSubtitle),
+                value: settings.exitConfirmation,
+                onChanged: (_) => notifier.toggleBool('exitConfirmation'),
+              ),
+              SwitchListTile(
+                secondary: const KotatsuIcon('ic_shortcut'),
+                title: Text(l.appearanceRecentShortcuts),
+                value: settings.showRecentShortcuts,
+                onChanged: (_) => notifier.toggleBool('showRecentShortcuts'),
+              ),
+              SwitchListTile(
+                secondary: const KotatsuIcon('ic_sfw'),
+                title: Text(l.appearanceHideNsfwShortcuts),
+                value: settings.hideNsfwFromShortcuts,
+                onChanged: (_) => notifier.toggleBool('hideNsfwFromShortcuts'),
+              ),
+
+              // Privacy Section
+              M3SectionHeader(title: l.appearancePrivacy, bleed: 8),
+              SwitchListTile(
+                secondary: const KotatsuIcon('ic_lock'),
+                title: Text(l.appearanceProtectApp),
+                subtitle: Text(l.appearanceProtectAppSubtitle),
+                value: settings.protectApp,
+                onChanged: (v) => _handleProtectAppToggle(context, ref, v),
+              ),
+              ListTile(
+                leading: const KotatsuIcon('ic_data_privacy'),
+                title: Text(l.appearanceScreenshotPolicyTitle),
+                subtitle: Text(settings.screenshotPolicy),
+                onTap: () => _showScreenshotPolicySheet(
+                  context,
+                  ref,
+                  settings,
+                  notifier,
+                ),
+              ),
+
+              const SizedBox(height: 24),
             ],
           ),
         ),
-
-        // The theme rows sit directly under the picker: the carousel above is
-        // already their heading, and a second label over three rows nobody
-        // mistakes for anything else was only a line of noise between them.
-        ListTile(
-          leading: const KotatsuIcon('ic_theme_mode'),
-          title: Text(l.appearanceThemeTitle),
-          subtitle: Text(_themeModeLabel(l, settings.themeMode)),
-          onTap: () => _showThemeModeSelector(context, ref, settings, notifier),
-        ),
-        // App Icon selector. Shows a row for each bundled launcher icon
-        // (gold, blue, white, B&W, white/blue) with a live preview and the
-        // current selection marked. Only supported on Android for now; on
-        // other platforms the tile is hidden.
-        if (AppIconService.isSupported)
-          ListTile(
-            leading: const Icon(MdiIcons.application, size: 24),
-            title: const Text('App Icon'),
-            subtitle: const Text('Choose the launcher icon artwork'),
-            onTap: () => _showAppIconSelector(context),
-          ),
-        // Only meaningful against a dark background, so it is offered only
-        // when one is showing: a switch that changes nothing reads as broken.
-        if (Theme.of(context).brightness == Brightness.dark)
-          SwitchListTile(
-            secondary: const KotatsuIcon('ic_dark_mode'),
-            title: Text(l.appearanceAmoledBlack),
-            subtitle: Text(l.appearanceAmoledBlackSubtitle),
-            value: settings.amoledBlack,
-            onChanged: (_) => notifier.toggleBool('amoledBlack'),
-          ),
-        ListTile(
-          leading: const KotatsuIcon('ic_language'),
-          title: Text(l.appearanceLanguageTitle),
-          subtitle: Text(_languageLabel(l, settings.language)),
-          onTap: () => _showLanguageSelector(context, ref, settings, notifier),
-        ),
-        // Display size. Scales the whole interface rather than just text, the
-        // way Android's own Display size does, and reads out the percentage on
-        // the label's line like the grid-size slider below.
-        ListTile(
-          key: const ValueKey('displaySizeRow'),
-          leading: const Icon(Icons.format_size, size: 24),
-          title: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                l.appearanceDisplaySizeTitle,
-                style: const TextStyle(fontSize: 14),
-              ),
-              Text(
-                '${(settings.uiScale * 100).round()}%',
-                style: const TextStyle(fontSize: 12),
-              ),
-            ],
-          ),
-          subtitle: SizedBox(
-            height: 48,
-            child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                padding: const EdgeInsets.only(right: 16),
-              ),
-              child: Slider(
-                value: settings.uiScale,
-                // Symmetric around the default, so 100% sits in the middle of
-                // the track rather than three quarters along it: the app's own
-                // size is the resting point, and both directions are a move
-                // away from it. 5% steps keep the readout honest.
-                min: 0.75,
-                max: 1.25,
-                divisions: 10,
-                onChanged: (v) => notifier.setUiScale(v),
-              ),
-            ),
-          ),
-        ),
-
-        // Effects Section
-        //
-        // The three sensory switches together: what the surface looks like
-        // in motion, whether it moves at all, and whether it taps back.
-        M3SectionHeader(title: l.appearanceSectionEffects, bleed: 8),
-        SwitchListTile(
-          secondary: const Icon(Icons.nights_stay_outlined),
-          title: const Text('Warmer night reading'),
-          subtitle: const Text('Adds warmth automatically in nighttime reading'),
-          value: settings.readerWarmNight,
-          onChanged: (_) => notifier.setReaderWarmNight(!settings.readerWarmNight),
-        ),
-        SwitchListTile(
-          secondary: const KotatsuIcon('ic_blur'),
-          title: Text(l.appearanceFrostedGlass),
-          subtitle: Text(l.appearanceFrostedGlassSubtitle),
-          value: settings.useFrostedGlass,
-          onChanged: (_) => notifier.toggleBool('useFrostedGlass'),
-        ),
-        SwitchListTile(
-          secondary: const KotatsuIcon('ic_motion_pause'),
-          title: Text(l.appearanceReduceMotion),
-          subtitle: Text(l.appearanceReduceMotionSubtitle),
-          value: settings.reduceMotion,
-          onChanged: (_) => notifier.toggleBool('reduceMotion'),
-        ),
-        SwitchListTile(
-          secondary: const KotatsuIcon('ic_vibrate'),
-          title: Text(l.appearanceHaptics),
-          subtitle: Text(l.appearanceHapticsSubtitle),
-          value: settings.hapticsEnabled,
-          onChanged: (_) => notifier.toggleBool('hapticsEnabled'),
-        ),
-
-        // Manga List Section
-        M3SectionHeader(title: l.appearanceSectionMangaList, bleed: 8),
-        ListTile(
-          leading: const KotatsuIcon('ic_list'),
-          title: Text(l.appearanceListModeTitle),
-          subtitle: Text(_listModeLabel(l, settings.listMode)),
-          onTap: () => _showListModeSelector(context, ref, settings, notifier),
-        ),
-        ListTile(
-          key: const ValueKey('gridSizeRow'),
-          leading: const KotatsuIcon('ic_grid'),
-          // Name and value share the label's line, at opposite ends, instead of
-          // being spliced into one string: the percent is a reading of the
-          // slider under it, not part of the setting's name.
-          title: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                l.appearanceGridSizeTitle,
-                style: const TextStyle(fontSize: 14),
-              ),
-              Text(
-                '${settings.gridSize.round()}%',
-                style: const TextStyle(fontSize: 12),
-              ),
-            ],
-          ),
-          subtitle: SizedBox(
-            // Material's slider box is 48 high, and it takes that height from
-            // its padding: the padding below is only the track's own end gap,
-            // so the 48 is stated here instead of being left to follow from it.
-            height: 48,
-            child: SliderTheme(
-              // Material insets the track by half a thumb at each end so a
-              // thumb at either extreme still sits inside it. Kotatsu's own
-              // grid-size slider keeps a 16 step at the end instead, and the
-              // end it keeps it at is the trailing one: the track stops short
-              // of the edge the value above it ends on and the switches below
-              // sit their thumbs against, so the row's own measure reads as
-              // ending where the control does rather than running off it.
-              data: SliderTheme.of(context).copyWith(
-                padding: const EdgeInsets.only(right: 16),
-              ),
-              child: Slider(
-                value: settings.gridSize,
-                min: 50,
-                max: 150,
-                onChanged: (v) => notifier.setGridSize(v),
-              ),
-            ),
-          ),
-        ),
-        SwitchListTile(
-          secondary: const KotatsuIcon('ic_filter_menu'),
-          title: Text(l.appearanceQuickFilters),
-          subtitle: Text(l.appearanceQuickFiltersSubtitle),
-          value: settings.showQuickFilters,
-          onChanged: (_) => notifier.toggleBool('showQuickFilters'),
-        ),
-        SwitchListTile(
-          secondary: const KotatsuIcon('ic_timelapse'),
-          title: Text(l.appearanceReadingProgress),
-          subtitle: Text(l.appearanceReadingProgressSubtitle),
-          value: settings.showReadingProgress,
-          onChanged: (_) => notifier.toggleBool('showReadingProgress'),
-        ),
-        SwitchListTile(
-          secondary: const KotatsuIcon('ic_badges'),
-          title: Text(l.appearanceBadges),
-          subtitle: Text(l.appearanceBadgesSubtitle),
-          value: settings.showListBadges,
-          onChanged: (_) => notifier.toggleBool('showListBadges'),
-        ),
-
-        // Details Section
-        M3SectionHeader(title: l.appearanceDetails, bleed: 8),
-        SwitchListTile(
-          secondary: const KotatsuIcon('ic_expand_more'),
-          title: Text(l.appearanceCollapseDescription),
-          value: settings.collapseDescription,
-          onChanged: (_) => notifier.toggleBool('collapseDescription'),
-        ),
-        SwitchListTile(
-          secondary: const KotatsuIcon('ic_images'),
-          title: Text(l.appearancePagesThumbnails),
-          subtitle: Text(l.appearancePagesThumbnailsSubtitle),
-          value: settings.showPagesThumbnails,
-          onChanged: (_) => notifier.toggleBool('showPagesThumbnails'),
-        ),
-        ListTile(
-          leading: const KotatsuIcon('ic_list_detailed'),
-          title: Text(l.appearanceDefaultTabTitle),
-          subtitle: Text(_tabLabel(l, settings.defaultTab)),
-          onTap: () => _showDefaultTabSelector(context, ref, settings, notifier),
-        ),
-
-        // Main Screen Section
-        M3SectionHeader(title: l.appearanceSectionMainScreen, bleed: 8),
-        ListTile(
-          leading: const KotatsuIcon('ic_suggestion'),
-          title: Text(l.appearanceSearchSuggestionsTitle),
-          subtitle: Text(_suggestionSummary(context, settings)),
-          onTap: () => _showSearchSuggestionsSheet(context, ref, settings, notifier),
-        ),
-        ListTile(
-          leading: const KotatsuIcon('ic_drawer_menu'),
-          title: Text(l.appearanceMainSectionsTitle),
-          subtitle: Text(l.appearanceMainSectionsSubtitle),
-          onTap: () => _showMainSectionsSheet(context, ref, settings, notifier),
-        ),
-        SwitchListTile(
-          secondary: const KotatsuIcon('ic_add'),
-          title: Text(l.appearanceFloatingContinue),
-          value: settings.showFloatingContinueButton,
-          onChanged: (_) => notifier.toggleBool('showFloatingContinueButton'),
-        ),
-        SwitchListTile(
-          secondary: const KotatsuIcon('ic_tag'),
-          title: Text(l.appearanceNavLabels),
-          value: settings.showNavLabels,
-          onChanged: (_) => notifier.toggleBool('showNavLabels'),
-        ),
-        SwitchListTile(
-          secondary: const KotatsuIcon('ic_nav_bar'),
-          title: Text(l.appearanceFloatingNav),
-          value: settings.useFloatingNavBar,
-          onChanged: (_) => notifier.toggleBool('useFloatingNavBar'),
-        ),
-        SwitchListTile(
-          secondary: const KotatsuIcon('ic_pin'),
-          title: Text(l.appearancePinNav),
-          subtitle: Text(l.appearancePinNavSubtitle),
-          value: settings.pinNavUiOnScroll,
-          onChanged: (_) => notifier.toggleBool('pinNavUiOnScroll'),
-        ),
-        SwitchListTile(
-          secondary: const KotatsuIcon('ic_alert_outline'),
-          title: Text(l.appearanceExitConfirmation),
-          subtitle: Text(l.appearanceExitConfirmationSubtitle),
-          value: settings.exitConfirmation,
-          onChanged: (_) => notifier.toggleBool('exitConfirmation'),
-        ),
-        SwitchListTile(
-          secondary: const KotatsuIcon('ic_shortcut'),
-          title: Text(l.appearanceRecentShortcuts),
-          value: settings.showRecentShortcuts,
-          onChanged: (_) => notifier.toggleBool('showRecentShortcuts'),
-        ),
-        SwitchListTile(
-          secondary: const KotatsuIcon('ic_sfw'),
-          title: Text(l.appearanceHideNsfwShortcuts),
-          value: settings.hideNsfwFromShortcuts,
-          onChanged: (_) => notifier.toggleBool('hideNsfwFromShortcuts'),
-        ),
-
-        // Privacy Section
-        M3SectionHeader(title: l.appearancePrivacy, bleed: 8),
-        SwitchListTile(
-          secondary: const KotatsuIcon('ic_lock'),
-          title: Text(l.appearanceProtectApp),
-          subtitle: Text(l.appearanceProtectAppSubtitle),
-          value: settings.protectApp,
-          onChanged: (v) => _handleProtectAppToggle(context, ref, v),
-        ),
-        ListTile(
-          leading: const KotatsuIcon('ic_data_privacy'),
-          title: Text(l.appearanceScreenshotPolicyTitle),
-          subtitle: Text(settings.screenshotPolicy),
-          onTap: () => _showScreenshotPolicySheet(context, ref, settings, notifier),
-        ),
-
-        const SizedBox(height: 24),
-      ],
-    ))),
+      ),
     );
   }
 
@@ -509,12 +532,34 @@ class AppearanceSettingsScreen extends ConsumerWidget {
   ) {
     final l = AppLocalizations.of(context);
     final languages = [
-      'system', 'en', 'es', 'fr', 'de', 'pt', 'it', 'ru', 'ja', 'ko', 'zh', 'ar', 'hi',
+      'system',
+      'en',
+      'es',
+      'fr',
+      'de',
+      'pt',
+      'it',
+      'ru',
+      'ja',
+      'ko',
+      'zh',
+      'ar',
+      'hi',
     ];
     final labels = [
-      l.languageFollowSystem, l.languageEn, l.languageEs, l.languageFr, l.languageDe,
-      l.languagePt, l.languageIt, l.languageRu, l.languageJa, l.languageKo, l.languageZh,
-      l.languageAr, l.languageHi,
+      l.languageFollowSystem,
+      l.languageEn,
+      l.languageEs,
+      l.languageFr,
+      l.languageDe,
+      l.languagePt,
+      l.languageIt,
+      l.languageRu,
+      l.languageJa,
+      l.languageKo,
+      l.languageZh,
+      l.languageAr,
+      l.languageHi,
     ];
 
     showM3ModalSheet(
@@ -526,7 +571,10 @@ class AppearanceSettingsScreen extends ConsumerWidget {
           ListTile(
             title: Text(labels[i]),
             trailing: languages[i] == settings.language
-                ? Icon(MdiIcons.check, color: Theme.of(context).colorScheme.primary)
+                ? Icon(
+                    MdiIcons.check,
+                    color: Theme.of(context).colorScheme.primary,
+                  )
                 : null,
             onTap: () {
               notifier.setLanguage(languages[i]);
@@ -548,8 +596,20 @@ class AppearanceSettingsScreen extends ConsumerWidget {
       context,
       title: l.appearanceListModeTitle,
       children: [
-        _buildListModeOption(context, l.listModeGrid, 'Grid', settings.listMode, notifier),
-        _buildListModeOption(context, l.listModeList, 'List', settings.listMode, notifier),
+        _buildListModeOption(
+          context,
+          l.listModeGrid,
+          'Grid',
+          settings.listMode,
+          notifier,
+        ),
+        _buildListModeOption(
+          context,
+          l.listModeList,
+          'List',
+          settings.listMode,
+          notifier,
+        ),
       ],
     );
   }
@@ -596,7 +656,10 @@ class AppearanceSettingsScreen extends ConsumerWidget {
           ListTile(
             title: Text(tab.$2),
             trailing: tab.$1 == settings.defaultTab
-                ? Icon(MdiIcons.check, color: Theme.of(context).colorScheme.primary)
+                ? Icon(
+                    MdiIcons.check,
+                    color: Theme.of(context).colorScheme.primary,
+                  )
                 : null,
             onTap: () {
               notifier.setDefaultTab(tab.$1);
@@ -608,10 +671,10 @@ class AppearanceSettingsScreen extends ConsumerWidget {
   }
 
   String _themeModeLabel(AppLocalizations l, ThemeMode mode) => switch (mode) {
-        ThemeMode.system => l.appearanceThemeSystem,
-        ThemeMode.light => l.appearanceThemeLight,
-        ThemeMode.dark => l.appearanceThemeDark,
-      };
+    ThemeMode.system => l.appearanceThemeSystem,
+    ThemeMode.light => l.appearanceThemeLight,
+    ThemeMode.dark => l.appearanceThemeDark,
+  };
 
   String _languageLabel(AppLocalizations l, String code) {
     if (code == 'system') return l.languageFollowSystem;
@@ -636,14 +699,14 @@ class AppearanceSettingsScreen extends ConsumerWidget {
       mode == 'Grid' ? l.listModeGrid : l.listModeList;
 
   String _tabLabel(AppLocalizations l, String tab) => switch (tab) {
-        'Last used' => l.defaultTabLastUsed,
-        'History' => l.defaultTabHistory,
-        'Favorites' => l.defaultTabFavorites,
-        'Suggestions' => l.defaultTabSuggestions,
-        'Explore' => l.defaultTabExplore,
-        'Updates' => l.defaultTabUpdates,
-        _ => tab,
-      };
+    'Last used' => l.defaultTabLastUsed,
+    'History' => l.defaultTabHistory,
+    'Favorites' => l.defaultTabFavorites,
+    'Suggestions' => l.defaultTabSuggestions,
+    'Explore' => l.defaultTabExplore,
+    'Updates' => l.defaultTabUpdates,
+    _ => tab,
+  };
 
   String _suggestionSummary(BuildContext context, AppearanceSettings settings) {
     final l = AppLocalizations.of(context);
@@ -657,7 +720,9 @@ class AppearanceSettingsScreen extends ConsumerWidget {
         .where((e) => e.value)
         .map((e) => codeToLabel[e.key] ?? e.key.capitalize())
         .toList();
-    return enabled.isEmpty ? AppLocalizations.of(context).appearanceNone : enabled.join(', ');
+    return enabled.isEmpty
+        ? AppLocalizations.of(context).appearanceNone
+        : enabled.join(', ');
   }
 
   void _showSearchSuggestionsSheet(
@@ -792,7 +857,10 @@ class AppearanceSettingsScreen extends ConsumerWidget {
           ListTile(
             title: Text(policyLabels[i]),
             trailing: policyCodes[i] == settings.screenshotPolicy
-                ? Icon(MdiIcons.check, color: Theme.of(context).colorScheme.primary)
+                ? Icon(
+                    MdiIcons.check,
+                    color: Theme.of(context).colorScheme.primary,
+                  )
                 : null,
             onTap: () {
               notifier.setScreenshotPolicy(policyCodes[i]);
@@ -844,9 +912,7 @@ class _SchemePreset extends StatelessWidget {
                 // constant: the scheme's own surface, flattened to black
                 // when Black is on, so a swatch cannot drift from what the
                 // app actually looks like once it is picked.
-                color: AmoledMode.of(context)
-                    ? Colors.black
-                    : cs.surface,
+                color: AmoledMode.of(context) ? Colors.black : cs.surface,
                 borderRadius: BorderRadius.circular(16),
                 // Neutral on every card: the outline just defines the swatch
                 // against the settings background, and selection is announced
@@ -958,6 +1024,7 @@ extension StringExtension on String {
     return '${this[0].toUpperCase()}${substring(1)}';
   }
 }
+
 /// A tappable icon preview used in the app-icon selector dialog.
 class _IconPreview extends StatelessWidget {
   const _IconPreview({

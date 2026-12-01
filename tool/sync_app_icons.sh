@@ -26,7 +26,7 @@ ASSETS="$ROOT/assets/app_icons"
 RES="$ROOT/android/app/src/main/res"
 
 # Order matters only for readability: gold is the default launcher icon.
-VARIANTS=(gold blue white bw white_blue)
+VARIANTS=(gold blue white bw white_blue aurora cyan deep_orange deep_red dreamy lime mint purple_glass sunset violet yellow)
 
 variants=("$@")
 if [[ ${#variants[@]} -eq 0 ]]; then

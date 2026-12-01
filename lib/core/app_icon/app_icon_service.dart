@@ -4,24 +4,55 @@ import 'package:flutter/services.dart';
 /// The launcher icon variants shipped with the app. [gold] is the default and
 /// lives on `MainActivity` itself; every other value is backed by an
 /// `activity-alias` carrying that variant's artwork.
-enum AppIconVariant { gold, blue, white, bw, whiteBlue }
+enum AppIconVariant {
+  gold,
+  blue,
+  white,
+  bw,
+  whiteBlue,
+  aurora,
+  cyan,
+  deepOrange,
+  deepRed,
+  dreamy,
+  lime,
+  mint,
+  purpleGlass,
+  sunset,
+  violet,
+  yellow,
+}
 
 extension AppIconVariantInfo on AppIconVariant {
   /// Stable id shared with the native side and the Icon Kitchen folder name.
   /// Not every Dart enum name matches it (whiteBlue -> white_blue).
   String get id => switch (this) {
-        AppIconVariant.whiteBlue => 'white_blue',
-        _ => name,
-      };
+    AppIconVariant.whiteBlue => 'white_blue',
+    AppIconVariant.deepOrange => 'deep_orange',
+    AppIconVariant.deepRed => 'deep_red',
+    AppIconVariant.purpleGlass => 'purple_glass',
+    _ => name,
+  };
 
   /// Human label shown under the preview in the picker.
   String get label => switch (this) {
-        AppIconVariant.gold => 'Gold',
-        AppIconVariant.blue => 'Blue',
-        AppIconVariant.white => 'White',
-        AppIconVariant.bw => 'B&W',
-        AppIconVariant.whiteBlue => 'White/Blue',
-      };
+    AppIconVariant.gold => 'Gold',
+    AppIconVariant.blue => 'Blue',
+    AppIconVariant.white => 'White',
+    AppIconVariant.bw => 'B&W',
+    AppIconVariant.whiteBlue => 'White/Blue',
+    AppIconVariant.aurora => 'Aurora',
+    AppIconVariant.cyan => 'Cyan',
+    AppIconVariant.deepOrange => 'Deep Orange',
+    AppIconVariant.deepRed => 'Deep Red',
+    AppIconVariant.dreamy => 'Dreamy',
+    AppIconVariant.lime => 'Lime',
+    AppIconVariant.mint => 'Mint',
+    AppIconVariant.purpleGlass => 'Purple Glass',
+    AppIconVariant.sunset => 'Sunset',
+    AppIconVariant.violet => 'Violet',
+    AppIconVariant.yellow => 'Yellow',
+  };
 
   /// Bundled preview, synced from `icons/<id>/android/play_store_512.png` by
   /// `tool/sync_app_icons.sh`.
@@ -56,9 +87,7 @@ class AppIconService {
 
   static Future<bool> set(AppIconVariant variant) async {
     try {
-      await _channel.invokeMethod<bool>('setAlias', {
-        'alias': variant.id,
-      });
+      await _channel.invokeMethod<bool>('setAlias', {'alias': variant.id});
       return true;
     } catch (_) {
       return false;

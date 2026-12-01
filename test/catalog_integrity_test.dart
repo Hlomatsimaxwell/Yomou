@@ -10,6 +10,8 @@ import 'package:yomou/data/sources/catalog/mangacatalog_catalog.g.dart'
     as mangacatalog;
 import 'package:yomou/data/sources/catalog/yiimanga_catalog.g.dart' as yiimanga;
 import 'package:yomou/data/sources/catalog/mangahub_catalog.g.dart' as mangahub;
+import 'package:yomou/data/sources/catalog/pizzareader_catalog.g.dart'
+    as pizzareader;
 
 /// Guards the hand-off between the generated catalogs and the runtime registry.
 ///
@@ -28,6 +30,7 @@ void main() {
     'mangacatalog': mangacatalog.catalogMangaCatalogConfigs,
     'yiimanga': yiimanga.catalogYiimangaConfigs,
     'mangahub': mangahub.catalogMangahubConfigs,
+    'pizzareader': pizzareader.catalogPizzareaderConfigs,
   };
 
   test('generated catalogs are non-empty with unique ids and names', () {
@@ -98,6 +101,10 @@ void main() {
       expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
     }
     for (final row in mangahub.catalogMangahubSourceRows) {
+      expect(row['isEnabled'], true, reason: row['name'] as String);
+      expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
+    }
+    for (final row in pizzareader.catalogPizzareaderSourceRows) {
       expect(row['isEnabled'], true, reason: row['name'] as String);
       expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
     }
@@ -221,6 +228,20 @@ void main() {
         'https://mangahub.us/manga/radiant',
       ),
       'https://mangahub.us/manga/radiant',
+    );
+  });
+
+  test('pizzareader catalog keeps its 10 sites on one JSON API driver', () {
+    expect(pizzareader.catalogPizzareaderConfigs.length, 10);
+    final byName = pizzareader.catalogPizzareaderByName;
+    expect(byName['Blue Solo']!.langCode, 'fr');
+    expect(byName['HNI-Scantrad']!.langCode, 'all');
+    expect(byName['Phoenix Scans']!.langCode, 'it');
+    expect(byName['LupiTeam']!.baseUrl, 'https://lupiteam.net');
+    expect(byName['DDT Team']!.id, '4975929166626394514');
+    expect(
+      byName['Blue Solo']!.apiFor('/comics/slug'),
+      'https://bluesolo.org/api/comics/slug',
     );
   });
 
