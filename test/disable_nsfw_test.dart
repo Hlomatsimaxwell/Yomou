@@ -97,5 +97,50 @@ void main() {
       second.read(cacheSettingsProvider.notifier);
       expect(await loadedFromPrefs.future, isTrue);
     });
+
+    test('enabling all manga sources turns off Disable NSFW', () async {
+      SharedPreferences.setMockInitialValues({});
+      await SharedPreferences.getInstance();
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await container
+          .read(cacheSettingsProvider.notifier)
+          .setDisableNsfw(true);
+      expect(container.read(cacheSettingsProvider).disableNsfw, isTrue);
+
+      await container
+          .read(cacheSettingsProvider.notifier)
+          .setEnableAllSources(true);
+
+      final settings = container.read(cacheSettingsProvider);
+      expect(settings.enableAllSources, isTrue);
+      expect(settings.disableNsfw, isFalse);
+    });
+
+    test('turning Disable NSFW on clears Enable all manga sources', () async {
+      SharedPreferences.setMockInitialValues({});
+      await SharedPreferences.getInstance();
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await container
+          .read(cacheSettingsProvider.notifier)
+          .setEnableAllSources(true);
+      await container
+          .read(cacheSettingsProvider.notifier)
+          .setDisableNsfw(false); // ensure NSFW off from enable-all side effect
+      await container
+          .read(cacheSettingsProvider.notifier)
+          .setEnableAllSources(true);
+
+      await container
+          .read(cacheSettingsProvider.notifier)
+          .setDisableNsfw(true);
+
+      final settings = container.read(cacheSettingsProvider);
+      expect(settings.disableNsfw, isTrue);
+      expect(settings.enableAllSources, isFalse);
+    });
   });
 }

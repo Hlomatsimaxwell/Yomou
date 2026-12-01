@@ -311,6 +311,17 @@ class CacheSettingsNotifier extends StateNotifier<CacheSettings> {
     await _persist();
   }
 
+  Future<void> setEnableAllSources(bool enable) async {
+    await _ready;
+    state = state.copyWith(
+      enableAllSources: enable,
+      // "Enable all manga sources" includes NSFW sources, so the NSFW filter
+      // cannot stay on at the same time.
+      disableNsfw: enable ? false : state.disableNsfw,
+    );
+    await _persist();
+  }
+
   Future<void> setSourceSortOrder(String order) async {
     await _ready;
     state = state.copyWith(sourceSortOrder: order);
@@ -320,12 +331,6 @@ class CacheSettingsNotifier extends StateNotifier<CacheSettings> {
   Future<void> setShowSourcesInGrid(bool show) async {
     await _ready;
     state = state.copyWith(showSourcesInGrid: show);
-    await _persist();
-  }
-
-  Future<void> setEnableAllSources(bool enable) async {
-    await _ready;
-    state = state.copyWith(enableAllSources: enable);
     await _persist();
   }
 

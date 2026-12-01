@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-01
+
+### Added
+- **Generic PizzaReader source family for 10 sites** — one config-driven JSON API parser covers PizzaReader-backed catalogs, with catalog generation, provider wiring, and integrity tests.
+- **New launcher icon variants** — IconKitchen variants (Aurora, Cyan, Deep Orange, Deep Red, Dreamy, Lime, Mint, Purple Glass, Sunset, Violet, Yellow) added to the Android launcher aliases and in-app icon picker.
+
+### Changed
+- **Source work handoff documentation** — added `docs/SOURCE_WORK_HANDOFF.md` describing repo paths, guardrails, recent source-family implementation patterns, and remaining-source checklist workflow.
+
+### Fixed
+- **NSFW/source toggle coupling** — turning on "Enable all manga sources" now turns off "Disable NSFW", and turning on "Disable NSFW" clears "Enable all manga sources" so the settings cannot contradict each other.
+- **PizzaReader Cloudflare handling** — plain HTTP 403/Cloudflare responses fall back to WebView and surface `CaptchaRequiredException` when unresolved; `apiFor` is idempotent for stored API-shaped IDs.
+
 ## [1.3.0] - 2026-11-23
 
 ### Added
