@@ -42,6 +42,7 @@ import '../sources/mangacatalog_source.dart';
 import '../sources/yiimanga_source.dart';
 import '../sources/mangahub_source.dart';
 import '../sources/pizzareader_source.dart';
+import '../sources/galleryadults_source.dart';
 import '../models/madara_site_config.dart';
 import '../sources/catalog/madara_catalog.g.dart';
 import '../sources/catalog/manga_themesia_catalog.g.dart';
@@ -52,6 +53,7 @@ import '../sources/catalog/mangacatalog_catalog.g.dart';
 import '../sources/catalog/yiimanga_catalog.g.dart';
 import '../sources/catalog/mangahub_catalog.g.dart';
 import '../sources/catalog/pizzareader_catalog.g.dart';
+import '../sources/catalog/galleryadults_catalog.g.dart';
 
 // 1. THE SOURCE REGISTRY
 //
@@ -191,6 +193,17 @@ MangaSource getSourceByName(String name) {
       pizzareaderConfig.id,
       () => PizzareaderSource(pizzareaderConfig),
     );
+  }
+  final galleryAdultsVariants = catalogGalleryAdultsVariantsByName[name];
+  if (galleryAdultsVariants != null && galleryAdultsVariants.isNotEmpty) {
+    final config = galleryAdultsVariants.firstWhere(
+      (c) => c.langCode == 'en',
+      orElse: () => galleryAdultsVariants.firstWhere(
+        (c) => c.langCode == 'all',
+        orElse: () => galleryAdultsVariants.first,
+      ),
+    );
+    return _shared(config.id, () => GalleryAdultsSource(config));
   }
   switch (name) {
     case 'MangaDex': // <--- 2. ADD THIS CASE
@@ -353,6 +366,13 @@ MangaSource? getSourceBySourceId(String sourceId) {
     return _shared(
       pizzareaderConfig.id,
       () => PizzareaderSource(pizzareaderConfig),
+    );
+  }
+  final galleryAdultsConfig = catalogGalleryAdultsById[sourceId];
+  if (galleryAdultsConfig != null) {
+    return _shared(
+      galleryAdultsConfig.id,
+      () => GalleryAdultsSource(galleryAdultsConfig),
     );
   }
   if (sourceId.startsWith('mangaball-')) {
@@ -862,6 +882,8 @@ class SourcesNotifier extends StateNotifier<List<Map<String, dynamic>>> {
     ...catalogMangahubSourceRows,
     // Bundled PizzaReader catalog: one JSON API driver behind every site.
     ...catalogPizzareaderSourceRows,
+    // Bundled GalleryAdults catalog: one gallery driver behind every site.
+    ...catalogGalleryAdultsSourceRows,
   ];
 
   Future<void> _loadFromPrefs() async {

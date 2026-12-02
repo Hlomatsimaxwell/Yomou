@@ -12,6 +12,8 @@ import 'package:yomou/data/sources/catalog/yiimanga_catalog.g.dart' as yiimanga;
 import 'package:yomou/data/sources/catalog/mangahub_catalog.g.dart' as mangahub;
 import 'package:yomou/data/sources/catalog/pizzareader_catalog.g.dart'
     as pizzareader;
+import 'package:yomou/data/sources/catalog/galleryadults_catalog.g.dart'
+    as galleryadults;
 
 /// Guards the hand-off between the generated catalogs and the runtime registry.
 ///
@@ -31,6 +33,7 @@ void main() {
     'yiimanga': yiimanga.catalogYiimangaConfigs,
     'mangahub': mangahub.catalogMangahubConfigs,
     'pizzareader': pizzareader.catalogPizzareaderConfigs,
+    'galleryadults': galleryadults.catalogGalleryAdultsConfigs,
   };
 
   test('generated catalogs are non-empty with unique ids and names', () {
@@ -41,11 +44,14 @@ void main() {
         configs.length,
         reason: '$label catalog has duplicate ids',
       );
-      expect(
-        configs.map((c) => c.name as String).toSet().length,
-        configs.length,
-        reason: '$label catalog has duplicate names',
-      );
+      // GalleryAdults ships language variants under the same display name.
+      if (label != 'galleryadults') {
+        expect(
+          configs.map((c) => c.name as String).toSet().length,
+          configs.length,
+          reason: '$label catalog has duplicate names',
+        );
+      }
       for (final config in configs) {
         expect((config.id as String).isNotEmpty, isTrue, reason: label);
         expect((config.name as String).isNotEmpty, isTrue, reason: label);
@@ -60,13 +66,17 @@ void main() {
         final id = config.id as String;
         final name = config.name as String;
 
-        final byName = getSourceByName(name);
-        expect(byName.id, id, reason: '$label name "$name" resolved elsewhere');
-        expect(byName.name, name, reason: label);
-
         final byId = getSourceBySourceId(id);
         expect(byId, isNotNull, reason: '$label id "$id" does not resolve');
         expect(byId!.id, id, reason: label);
+
+        // GalleryAdults has language variants sharing display name; name lookup
+        // resolves to a preferred variant, but id lookup must resolve every one.
+        if (label == 'galleryadults') continue;
+
+        final byName = getSourceByName(name);
+        expect(byName.id, id, reason: '$label name "$name" resolved elsewhere');
+        expect(byName.name, name, reason: label);
       }
     });
   });
@@ -105,6 +115,10 @@ void main() {
       expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
     }
     for (final row in pizzareader.catalogPizzareaderSourceRows) {
+      expect(row['isEnabled'], true, reason: row['name'] as String);
+      expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
+    }
+    for (final row in galleryadults.catalogGalleryAdultsSourceRows) {
       expect(row['isEnabled'], true, reason: row['name'] as String);
       expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
     }
