@@ -1,11 +1,15 @@
 package com.stunna.manga_reader
 
 import android.app.Activity
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.database.Cursor
 import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -22,6 +26,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -328,6 +333,123 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     } catch (e: Exception) {
                         result.error("share", e.message, null)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.hlomatsi.yomou/app_update"
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "download" -> {
+                    try {
+                        val url = call.argument<String>("url")
+                        val fileName = call.argument<String>("fileName") ?: "yomou-update.apk"
+                        val title = call.argument<String>("title") ?: "Yomou update"
+                        val description = call.argument<String>("description") ?: "Downloading update"
+                        if (url.isNullOrEmpty()) {
+                            result.error("url", "missing url", null)
+                            return@setMethodCallHandler
+                        }
+                        val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                        val request = DownloadManager.Request(Uri.parse(url))
+                            .setTitle(title)
+                            .setDescription(description)
+                            .setMimeType("application/vnd.android.package-archive")
+                            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                        // Allow over metered; user explicitly asked to download.
+                        request.setAllowedOverMetered(true)
+                        request.setAllowedOverRoaming(true)
+                        val id = dm.enqueue(request)
+                        result.success(id)
+                    } catch (e: Exception) {
+                        result.error("download", e.message, null)
+                    }
+                }
+                "query" -> {
+                    try {
+                        val id = (call.argument<Number>("id") ?: -1L).toLong()
+                        if (id <= 0L) { result.success(null); return@setMethodCallHandler }
+                        val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                        val cursor = dm.query(DownloadManager.Query().setFilterById(id))
+                        cursor.use {
+                            if (!it.moveToFirst()) {
+                                result.success(mapOf("status" to "missing"))
+                                return@setMethodCallHandler
+                            }
+                            result.success(downloadCursorToMap(it))
+                        }
+                    } catch (e: Exception) {
+                        result.error("query", e.message, null)
+                    }
+                }
+                "cancel" -> {
+                    try {
+                        val id = (call.argument<Number>("id") ?: -1L).toLong()
+                        if (id > 0L) {
+                            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                            dm.remove(id)
+                        }
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("cancel", e.message, null)
+                    }
+                }
+                "install" -> {
+                    try {
+                        val id = (call.argument<Number>("id") ?: -1L).toLong()
+                        if (id <= 0L) { result.success(false); return@setMethodCallHandler }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                        val cursor = dm.query(DownloadManager.Query().setFilterById(id))
+                        var localUri: String? = null
+                        var status: Int = -1
+                        cursor.use {
+                            if (it.moveToFirst()) {
+                                status = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                                localUri = it.getString(it.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))
+                            }
+                        }
+                        if (status != DownloadManager.STATUS_SUCCESSFUL) { result.success(false); return@setMethodCallHandler }
+                        val dmUri = dm.getUriForDownloadedFile(id)?.toString()
+                        val file = resolveDownloadedApk(localUri) ?: resolveDownloadedApk(dmUri)
+                        if (file == null || !file.exists()) { result.success(false); return@setMethodCallHandler }
+                        val apkUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                            FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                        } else {
+                            Uri.fromFile(file)
+                        }
+                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(apkUri, "application/vnd.android.package-archive")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("install", e.message, null)
+                    }
+                }
+                "canInstallPackages" -> {
+                    val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) packageManager.canRequestPackageInstalls() else true
+                    result.success(ok)
+                }
+                "openInstallSettings" -> {
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(intent)
+                        }
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("openInstallSettings", e.message, null)
                     }
                 }
                 else -> result.notImplemented()
@@ -699,5 +821,48 @@ class MainActivity : FlutterActivity() {
             }
         }
         return roots.distinct()
+    }
+
+    private fun downloadCursorToMap(cursor: Cursor): Map<String, Any?> {
+        val statusInt = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+        val status = when (statusInt) {
+            DownloadManager.STATUS_SUCCESSFUL -> "successful"
+            DownloadManager.STATUS_RUNNING -> "running"
+            DownloadManager.STATUS_PENDING -> "pending"
+            DownloadManager.STATUS_PAUSED -> "paused"
+            DownloadManager.STATUS_FAILED -> "failed"
+            else -> "unknown"
+        }
+        val bytes = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+        val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+        val localUri = cursor.getString(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))
+        val reasonIdx = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
+        val reason = if (reasonIdx >= 0) cursor.getInt(reasonIdx) else -1
+        return mapOf(
+            "status" to status,
+            "bytesDownloaded" to bytes,
+            "bytesTotal" to total,
+            "localUri" to localUri,
+            "reason" to reason.toString(),
+        )
+    }
+
+    private fun resolveDownloadedApk(localUri: String?): File? {
+        if (localUri.isNullOrEmpty()) return null
+        try {
+            val uri = Uri.parse(localUri)
+            if (uri.scheme == "file") {
+                val f = File(uri.path ?: "")
+                if (f.exists()) return f
+            }
+            if (uri.scheme == "content") {
+                val out = File(cacheDir, "yomou-update.apk")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    out.outputStream().use { output -> input.copyTo(output) }
+                }
+                if (out.exists()) return out
+            }
+        } catch (_: Exception) {}
+        return null
     }
 }

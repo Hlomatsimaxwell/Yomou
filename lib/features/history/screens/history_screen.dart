@@ -38,8 +38,8 @@ import 'package:yomou/data/models/manga_source.dart';
 import 'package:yomou/data/providers/sources_provider.dart';
 import 'package:yomou/l10n/generated/app_localizations.dart';
 import 'package:yomou/core/widgets/search_bar.dart';
+import 'package:yomou/core/app_update/app_update_dialog.dart';
 import 'package:yomou/core/app_update/app_update_service.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 /// Reading-progress ring, pinned to the top-right of a cover.
 ///
@@ -1287,19 +1287,61 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           Consumer(
             builder: (context, ref, _) {
               final update = ref.watch(appUpdateProvider).valueOrNull;
-              if (update == null) return const SizedBox.shrink();
+              final dl = ref.watch(appUpdateDownloadProvider);
+              final show = update != null || dl.status != AppUpdateDownloadStatus.idle;
+              if (!show) return const SizedBox.shrink();
+              final forThis = update != null && dl.version == update.version;
+              final downloading = forThis && dl.isDownloading;
+              final ready = forThis && dl.isReady;
+              final progress = forThis && dl.progress >= 0 ? dl.progress : null;
+              final tooltip = ready
+                  ? 'Update ready to install'
+                  : downloading
+                      ? 'Downloading update'
+                      : 'Update available: ${update?.version ?? dl.version ?? ''}';
               return AppPress(
                 onTap: () async {
-                  final uri = Uri.parse(update.apkUrl);
-                  if (await canLaunchUrl(uri)) {
-                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  final info = update ?? ref.read(appUpdateProvider).valueOrNull;
+                  if (info != null) {
+                    await showAppUpdateDialog(context, ref, update: info);
+                  } else if (dl.apkUrl != null && dl.version != null && dl.assetName != null) {
+                    await showAppUpdateDialog(
+                      context,
+                      ref,
+                      update: AppUpdateInfo(
+                        version: dl.version!,
+                        apkUrl: dl.apkUrl!,
+                        assetName: dl.assetName!,
+                        releaseNotes: '',
+                      ),
+                    );
                   }
                 },
                 child: Padding(
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.all(6),
                   child: Tooltip(
-                    message: 'Update available: ${update.version}',
-                    child: Icon(MdiIcons.download, color: iconColor, size: 22),
+                    message: tooltip,
+                    child: SizedBox(
+                      width: 28,
+                      height: 28,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          if (downloading)
+                            CircularProgressIndicator(
+                              strokeWidth: 2,
+                              value: progress,
+                            )
+                          else if (ready)
+                            CircularProgressIndicator(
+                              strokeWidth: 2,
+                              value: 1,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                          Icon(MdiIcons.download, color: iconColor, size: 20),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               );

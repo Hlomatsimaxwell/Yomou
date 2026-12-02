@@ -3,6 +3,7 @@ import 'package:flutter_material_design_icons/flutter_material_design_icons.dart
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:yomou/core/app_update/app_update_dialog.dart';
 import 'package:yomou/core/app_update/app_update_service.dart';
 import 'package:yomou/core/widgets/ios/ios_toast.dart';
 import 'package:yomou/core/widgets/responsive.dart';
@@ -58,10 +59,7 @@ class _AboutSettingsScreenState extends ConsumerState<AboutSettingsScreen> {
         );
         return;
       }
-      final uri = Uri.parse(update.apkUrl);
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      }
+      await showAppUpdateDialog(context, ref, update: update);
     } finally {
       if (mounted) setState(() => _checkingForUpdates = false);
     }
