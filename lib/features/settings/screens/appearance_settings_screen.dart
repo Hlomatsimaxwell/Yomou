@@ -14,42 +14,6 @@ import 'package:yomou/widgets/m3_components.dart';
 class AppearanceSettingsScreen extends ConsumerWidget {
   const AppearanceSettingsScreen({super.key});
 
-  static Future<void> _showAppIconSelector(BuildContext context) async {
-    final current = await AppIconService.current();
-    if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          title: const Text('App Icon'),
-          content: Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 20,
-            runSpacing: 16,
-            children: [
-              for (final variant in AppIconVariant.values)
-                _IconPreview(
-                  label: variant.label,
-                  asset: variant.asset,
-                  isSelected: current == variant,
-                  onTap: () async {
-                    await AppIconService.set(variant);
-                    if (ctx.mounted) Navigator.pop(ctx);
-                  },
-                ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(appearanceSettingsProvider);
@@ -171,17 +135,9 @@ class AppearanceSettingsScreen extends ConsumerWidget {
                 onTap: () =>
                     _showThemeModeSelector(context, ref, settings, notifier),
               ),
-              // App Icon selector. Shows a row for each bundled launcher icon
-              // (gold, blue, white, B&W, white/blue) with a live preview and the
-              // current selection marked. Only supported on Android for now; on
-              // other platforms the tile is hidden.
-              if (AppIconService.isSupported)
-                ListTile(
-                  leading: const Icon(MdiIcons.application, size: 24),
-                  title: const Text('App Icon'),
-                  subtitle: const Text('Choose the launcher icon artwork'),
-                  onTap: () => _showAppIconSelector(context),
-                ),
+              // App icon picker. Inline horizontal scroll so the user can
+              // compare and pick without a popup dialog.
+              if (AppIconService.isSupported) const _AppIconPicker(),
               // Only meaningful against a dark background, so it is offered only
               // when one is showing: a switch that changes nothing reads as broken.
               if (Theme.of(context).brightness == Brightness.dark)
@@ -1025,52 +981,163 @@ extension StringExtension on String {
   }
 }
 
-/// A tappable icon preview used in the app-icon selector dialog.
-class _IconPreview extends StatelessWidget {
-  const _IconPreview({
-    required this.label,
-    required this.asset,
+/// Inline app-icon picker: title above a horizontally scrollable row of icons.
+class _AppIconPicker extends StatefulWidget {
+  const _AppIconPicker();
+
+  @override
+  State<_AppIconPicker> createState() => _AppIconPickerState();
+}
+
+class _AppIconPickerState extends State<_AppIconPicker> {
+  AppIconVariant? _current;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final current = await AppIconService.current();
+    if (!mounted) return;
+    setState(() => _current = current);
+  }
+
+  Future<void> _select(AppIconVariant variant) async {
+    final previous = _current;
+    setState(() => _current = variant);
+    final ok = await AppIconService.set(variant);
+    if (!mounted) return;
+    if (!ok) setState(() => _current = previous);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final selected = _current;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Row(
+              children: [
+                Icon(MdiIcons.application, size: 24, color: scheme.onSurfaceVariant),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'App Icon',
+                        style: theme.textTheme.bodyLarge,
+                      ),
+                      Text(
+                        'Scroll to choose the launcher icon',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 112,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: AppIconVariant.values.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (context, index) {
+                final variant = AppIconVariant.values[index];
+                return _AppIconChip(
+                  variant: variant,
+                  isSelected: selected == variant,
+                  onTap: () => _select(variant),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AppIconChip extends StatelessWidget {
+  const _AppIconChip({
+    required this.variant,
     required this.isSelected,
     required this.onTap,
   });
 
-  final String label;
-  final String asset;
+  final AppIconVariant variant;
   final bool isSelected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 80,
-            height: 80,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: isSelected ? scheme.primary : Colors.transparent,
-                width: 3,
+    final borderColor = isSelected ? scheme.primary : Colors.transparent;
+    final labelColor = isSelected ? scheme.primary : scheme.onSurfaceVariant;
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: '${variant.label} app icon',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: SizedBox(
+          width: 76,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
+                width: 72,
+                height: 72,
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: borderColor, width: 2.5),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Image.asset(
+                    variant.asset,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => Container(
+                      color: scheme.surfaceContainerHighest,
+                      child: Icon(Icons.apps, color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                ),
               ),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: Image.asset(asset, fit: BoxFit.cover),
-            ),
+              const SizedBox(height: 6),
+              Text(
+                variant.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                  color: labelColor,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            label,
-            style: TextStyle(
-              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-              color: isSelected ? scheme.primary : null,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
