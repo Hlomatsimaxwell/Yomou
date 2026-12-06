@@ -43,6 +43,9 @@ class ImageReferer {
     // Yiimanga's ManhwaBuddy CDNs answer 500 to a bare request and 200 when
     // the site root is sent as referer.
     'manhwabuddy.com': 'https://manhwabuddy.com/',
+    // Juin Jutsu (FoolSlide) serves covers and scans from the site host, which
+    // intermittently 403s a bare request and 200s when the site root is sent.
+    'juinjutsureader.ovh': 'https://www.juinjutsureader.ovh/',
   };
 
   /// Path prefix -> the referer that host expects, for sources whose image host

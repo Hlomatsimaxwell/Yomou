@@ -43,6 +43,7 @@ import '../sources/yiimanga_source.dart';
 import '../sources/mangahub_source.dart';
 import '../sources/pizzareader_source.dart';
 import '../sources/galleryadults_source.dart';
+import '../sources/foolslide_source.dart';
 import '../models/madara_site_config.dart';
 import '../sources/catalog/madara_catalog.g.dart';
 import '../sources/catalog/manga_themesia_catalog.g.dart';
@@ -54,6 +55,7 @@ import '../sources/catalog/yiimanga_catalog.g.dart';
 import '../sources/catalog/mangahub_catalog.g.dart';
 import '../sources/catalog/pizzareader_catalog.g.dart';
 import '../sources/catalog/galleryadults_catalog.g.dart';
+import '../sources/catalog/foolslide_catalog.g.dart';
 
 // 1. THE SOURCE REGISTRY
 //
@@ -204,6 +206,10 @@ MangaSource getSourceByName(String name) {
       ),
     );
     return _shared(config.id, () => GalleryAdultsSource(config));
+  }
+  final foolslideConfig = catalogFoolslideByName[name];
+  if (foolslideConfig != null) {
+    return _shared(foolslideConfig.id, () => FoolslideSource(foolslideConfig));
   }
   switch (name) {
     case 'MangaDex': // <--- 2. ADD THIS CASE
@@ -374,6 +380,10 @@ MangaSource? getSourceBySourceId(String sourceId) {
       galleryAdultsConfig.id,
       () => GalleryAdultsSource(galleryAdultsConfig),
     );
+  }
+  final foolslideConfig = catalogFoolslideById[sourceId];
+  if (foolslideConfig != null) {
+    return _shared(foolslideConfig.id, () => FoolslideSource(foolslideConfig));
   }
   if (sourceId.startsWith('mangaball-')) {
     // The map is keyed by code and holds the language name, so the code is
@@ -884,6 +894,8 @@ class SourcesNotifier extends StateNotifier<List<Map<String, dynamic>>> {
     ...catalogPizzareaderSourceRows,
     // Bundled GalleryAdults catalog: one gallery driver behind every site.
     ...catalogGalleryAdultsSourceRows,
+    // Bundled FoolSlide catalog: one reader driver behind every site.
+    ...catalogFoolslideSourceRows,
   ];
 
   Future<void> _loadFromPrefs() async {

@@ -1,9 +1,9 @@
 # Source catalog generators
 
 The bundled generic sources (Madara + MangaThemesia + ZeistManga + GigaViewer +
-Keyoapp + MangaCatalog + Yiimanga + Mangahub) are generated from local,
-gitignored `.data/` JSON. The generated `.g.dart` files are **committed** — a
-commit ships the Dart, not the JSON.
+Keyoapp + MangaCatalog + Yiimanga + Mangahub + PizzaReader + GalleryAdults +
+FoolSlide) are generated from local, gitignored `.data/` JSON. The generated
+`.g.dart` files are **committed** — a commit ships the Dart, not the JSON.
 
 > Every `lib/data/sources/catalog/*.g.dart` file says "do not edit by hand".
 > Change the inputs or the generator, then regenerate.
@@ -22,6 +22,9 @@ python3 tool/catalog/gen_keyoapp_catalog.py
 python3 tool/catalog/gen_mangacatalog_catalog.py
 python3 tool/catalog/gen_yiimanga_catalog.py
 python3 tool/catalog/gen_mangahub_catalog.py
+python3 tool/catalog/gen_pizzareader_catalog.py
+python3 tool/catalog/gen_galleryadults_catalog.py
+python3 tool/catalog/gen_foolslide_catalog.py
 
 # Refresh MangaCatalog's baked grid covers from the live detail pages, then
 # regenerate (the cover file is committed, unlike the .data/ inputs).
@@ -37,6 +40,9 @@ python3 tool/catalog/gen_keyoapp_catalog.py --check
 python3 tool/catalog/gen_mangacatalog_catalog.py --check
 python3 tool/catalog/gen_yiimanga_catalog.py --check
 python3 tool/catalog/gen_mangahub_catalog.py --check
+python3 tool/catalog/gen_pizzareader_catalog.py --check
+python3 tool/catalog/gen_galleryadults_catalog.py --check
+python3 tool/catalog/gen_foolslide_catalog.py --check
 ```
 
 Then, because the payload feeds the runtime source registry:
@@ -44,12 +50,13 @@ Then, because the payload feeds the runtime source registry:
 ```bash
 flutter test test/catalog_integrity_test.dart test/keyoapp_source_test.dart \
   test/mangacatalog_source_test.dart test/yiimanga_source_test.dart \
-  test/mangahub_source_test.dart
+  test/mangahub_source_test.dart test/pizzareader_source_test.dart \
+  test/foolslide_source_test.dart
 flutter analyze
 ```
 
 `catalog_common.py` holds the language-code table and host normalisation shared
-by all eight generators. Teach a new language code there once.
+by all of the generators. Teach a new language code there once.
 
 ## Inputs
 
@@ -57,8 +64,8 @@ All under `.data/` (local only, not in git), plus one committed cover file:
 
 | File | Used by | Contents |
 |---|---|---|
-| `engines.json` | all eight | extension engines: `theme`, and `sources[]` with `id`, `language`, `homeUrl` |
-| `sources_catalog.json` | all eight | keyed by bare host: `name`, `langs`, `icon`, `nsfw` |
+| `engines.json` | all generators | extension engines: `theme`, and `sources[]` with `id`, `language`, `homeUrl` |
+| `sources_catalog.json` | all generators | keyed by bare host: `name`, `langs`, `icon`, `nsfw` |
 | `madara_validation.json` | Madara only | per-host sweep result: `verdict`, `listingPath`, … |
 | `mangacatalog_sources.json` | MangaCatalog only | per engine slug: `baseUrl` and the fixed `entries` (`title`, `path`) list |
 | `tool/catalog/mangacatalog_covers.json` | MangaCatalog only | committed: per slug and path, the cover found on each detail page |
@@ -179,6 +186,27 @@ saved order/flags and pick up new rows as enabled.
 4. Add a fixture to `test/mangahub_source_test.dart` when a listing, detail,
    chapter or reader markup shape changes. Chapter rows may link to a sibling
    white-label domain; those absolute manga/chapter ids are preserved.
+
+### FoolSlide (one multisrc driver, path-prefixed readers)
+
+1. Add the usual `sources_catalog.json` row and a `theme: foolslide` engine,
+   copying the numeric source id verbatim. The `FoolSlide Customizable`
+   engine (a user-entered-URL source pointing at `127.0.0.1`) is skipped by
+   the generator: there is no real site to bundle.
+2. Add an entry to `OVERRIDES` in `gen_foolslide_catalog.py`, keyed by bare
+   host, for any upstream subclass override: `urlModifier: /slide` for
+   readers mounted under a sub-path, `adultGate: true` when the series and
+   reader pages answer an "adult content notice" until they are POSTed
+   `adult=true`, and the `popularSelector` / `searchSelector` /
+   `chapterListSelector` / `detailTitleSelector` / `detailInfoSelector` /
+   `detailThumbnailSelector` / `stripNumericChapterTitles` fields for markup
+   differences (Juin Jutsu). The parser has no host checks.
+3. Run `python3 tool/catalog/gen_foolslide_catalog.py`. Manga and chapter ids
+   are absolute URLs; the adult gate is a form POST to the same URL, and
+   search is a POST to `/search/` (page 1 only).
+4. Add a fixture to `test/foolslide_source_test.dart` when a listing, detail,
+   chapter or reader markup shape changes. If the site hotlink-protects its
+   covers, add the host to `lib/core/image_referer.dart`.
 
 ### Madara
 

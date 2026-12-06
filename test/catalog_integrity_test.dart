@@ -14,6 +14,8 @@ import 'package:yomou/data/sources/catalog/pizzareader_catalog.g.dart'
     as pizzareader;
 import 'package:yomou/data/sources/catalog/galleryadults_catalog.g.dart'
     as galleryadults;
+import 'package:yomou/data/sources/catalog/foolslide_catalog.g.dart'
+    as foolslide;
 
 /// Guards the hand-off between the generated catalogs and the runtime registry.
 ///
@@ -34,6 +36,7 @@ void main() {
     'mangahub': mangahub.catalogMangahubConfigs,
     'pizzareader': pizzareader.catalogPizzareaderConfigs,
     'galleryadults': galleryadults.catalogGalleryAdultsConfigs,
+    'foolslide': foolslide.catalogFoolslideConfigs,
   };
 
   test('generated catalogs are non-empty with unique ids and names', () {
@@ -119,6 +122,10 @@ void main() {
       expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
     }
     for (final row in galleryadults.catalogGalleryAdultsSourceRows) {
+      expect(row['isEnabled'], true, reason: row['name'] as String);
+      expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
+    }
+    for (final row in foolslide.catalogFoolslideSourceRows) {
       expect(row['isEnabled'], true, reason: row['name'] as String);
       expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
     }
@@ -282,5 +289,39 @@ void main() {
       giga.catalogGigaViewerByName['Zenon']!.unavailableWhenStatusNull,
       isTrue,
     );
+  });
+
+  test('foolslide catalog keeps its seven live sites and overrides', () {
+    expect(foolslide.catalogFoolslideConfigs.length, 7);
+    final byName = foolslide.catalogFoolslideByName;
+
+    final deathToll = byName['Death Toll Scans']!;
+    expect(deathToll.id, '4722346859737894698');
+    expect(deathToll.adultGate, isTrue);
+    expect(
+      deathToll.directoryUrl(1),
+      'https://reader.deathtollscans.net/directory/1/',
+    );
+
+    final menudo = byName['Menudo-Fansub']!;
+    expect(menudo.urlModifier, '/slide');
+    expect(
+      menudo.directoryUrl(2),
+      'https://www.menudo-fansub.com/slide/directory/2/',
+    );
+    expect(menudo.searchUrl, 'https://www.menudo-fansub.com/slide/search/');
+
+    final juin = byName['Juin Jutsu Team Reader']!;
+    expect(juin.popularSelector, 'div.series_element');
+    expect(juin.searchSelector, 'div.series_element');
+    expect(juin.chapterListSelector, 'div.group_comic div.element');
+    expect(juin.detailTitleSelector, 'div.title_high');
+    expect(juin.stripNumericChapterTitles, isTrue);
+    expect(juin.langCode, 'it');
+
+    // The user-entered-URL source (127.0.0.1) must not be bundled.
+    expect(byName.keys, isNot(contains('FoolSlide Customizable')));
+    expect(byName['Lolivault']!.adultGate, isTrue);
+    expect(byName['Pzykosis666HFansub']!.adultGate, isTrue);
   });
 }
