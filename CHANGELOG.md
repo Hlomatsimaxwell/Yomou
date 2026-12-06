@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-06
+
+### Added
+- **Generic FoolSlide source family for 7 sites** — Death Toll Scans, Mangatellers, Lolivault, Menudo-Fansub, Pzykosis666HFansub, Juin Jutsu Team Reader and NIFTeam are served by one config-driven parser: directory/latest/search listings, the `var pages` reader payload, per-site reader path prefixes (`/slide`), Juin Jutsu's own directory/search/detail markup, and the adult-content gate (cleared with an `adult=true` POST). Ships with a catalog generator (`--check` guard), registry wiring and integrity/parser tests.
+
+### Changed
+- **Inline app icon picker** — the appearance settings' icon picker is now a horizontally scrollable row under its title instead of a popup sheet, showing all 16 variants at a glance.
+
 ## [1.4.0] - 2026-12-01
 
 ### Added
