@@ -25,6 +25,7 @@ python3 tool/catalog/gen_mangahub_catalog.py
 python3 tool/catalog/gen_pizzareader_catalog.py
 python3 tool/catalog/gen_galleryadults_catalog.py
 python3 tool/catalog/gen_foolslide_catalog.py
+python3 tool/catalog/gen_iken_catalog.py
 
 # Refresh MangaCatalog's baked grid covers from the live detail pages, then
 # regenerate (the cover file is committed, unlike the .data/ inputs).
@@ -43,6 +44,7 @@ python3 tool/catalog/gen_mangahub_catalog.py --check
 python3 tool/catalog/gen_pizzareader_catalog.py --check
 python3 tool/catalog/gen_galleryadults_catalog.py --check
 python3 tool/catalog/gen_foolslide_catalog.py --check
+python3 tool/catalog/gen_iken_catalog.py --check
 ```
 
 Then, because the payload feeds the runtime source registry:
@@ -207,6 +209,20 @@ saved order/flags and pick up new rows as enabled.
 4. Add a fixture to `test/foolslide_source_test.dart` when a listing, detail,
    chapter or reader markup shape changes. If the site hotlink-protects its
    covers, add the host to `lib/core/image_referer.dart`.
+
+### Iken (one Next.js JSON API driver)
+
+1. Add the usual `sources_catalog.json` row and a `theme: iken` engine, copying
+   the numeric source id verbatim.
+2. Run `python3 tool/catalog/gen_iken_catalog.py`. No per-site overrides are
+   needed: the API shape is shared (`/api/posts`, `/api/chapters`, reader HTML
+   at `/series/{slug}/{chapterSlug}`).
+3. Manga ids are stored as `slug|postId` so chapter lookups can hit
+   `/api/chapters?postId=...` directly; full series URLs are also accepted.
+4. Ken Scans and Renascans currently answer the API with a Cloudflare 403 to
+   plain HTTP, so the source falls back to the hidden WebView when the direct
+   fetch is challenged/empty. Add a fixture to `test/iken_source_test.dart`
+   when the post/chapter/reader payload shape changes.
 
 ### Madara
 

@@ -44,6 +44,7 @@ import '../sources/mangahub_source.dart';
 import '../sources/pizzareader_source.dart';
 import '../sources/galleryadults_source.dart';
 import '../sources/foolslide_source.dart';
+import '../sources/iken_source.dart';
 import '../models/madara_site_config.dart';
 import '../sources/catalog/madara_catalog.g.dart';
 import '../sources/catalog/manga_themesia_catalog.g.dart';
@@ -56,6 +57,7 @@ import '../sources/catalog/mangahub_catalog.g.dart';
 import '../sources/catalog/pizzareader_catalog.g.dart';
 import '../sources/catalog/galleryadults_catalog.g.dart';
 import '../sources/catalog/foolslide_catalog.g.dart';
+import '../sources/catalog/iken_catalog.g.dart';
 
 // 1. THE SOURCE REGISTRY
 //
@@ -210,6 +212,11 @@ MangaSource getSourceByName(String name) {
   final foolslideConfig = catalogFoolslideByName[name];
   if (foolslideConfig != null) {
     return _shared(foolslideConfig.id, () => FoolslideSource(foolslideConfig));
+  }
+
+  final ikenConfig = catalogIkenByName[name];
+  if (ikenConfig != null) {
+    return _shared(ikenConfig.id, () => IkenSource(ikenConfig));
   }
   switch (name) {
     case 'MangaDex': // <--- 2. ADD THIS CASE
@@ -384,6 +391,11 @@ MangaSource? getSourceBySourceId(String sourceId) {
   final foolslideConfig = catalogFoolslideById[sourceId];
   if (foolslideConfig != null) {
     return _shared(foolslideConfig.id, () => FoolslideSource(foolslideConfig));
+  }
+
+  final ikenConfig = catalogIkenById[sourceId];
+  if (ikenConfig != null) {
+    return _shared(ikenConfig.id, () => IkenSource(ikenConfig));
   }
   if (sourceId.startsWith('mangaball-')) {
     // The map is keyed by code and holds the language name, so the code is
@@ -896,6 +908,8 @@ class SourcesNotifier extends StateNotifier<List<Map<String, dynamic>>> {
     ...catalogGalleryAdultsSourceRows,
     // Bundled FoolSlide catalog: one reader driver behind every site.
     ...catalogFoolslideSourceRows,
+    // Bundled Iken catalog: one Next.js JSON API driver behind every site.
+    ...catalogIkenSourceRows,
   ];
 
   Future<void> _loadFromPrefs() async {

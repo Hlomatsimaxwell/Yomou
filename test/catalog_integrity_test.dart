@@ -16,6 +16,7 @@ import 'package:yomou/data/sources/catalog/galleryadults_catalog.g.dart'
     as galleryadults;
 import 'package:yomou/data/sources/catalog/foolslide_catalog.g.dart'
     as foolslide;
+import 'package:yomou/data/sources/catalog/iken_catalog.g.dart' as iken;
 
 /// Guards the hand-off between the generated catalogs and the runtime registry.
 ///
@@ -323,5 +324,15 @@ void main() {
     expect(byName.keys, isNot(contains('FoolSlide Customizable')));
     expect(byName['Lolivault']!.adultGate, isTrue);
     expect(byName['Pzykosis666HFansub']!.adultGate, isTrue);
+  });
+
+  test('iken catalog keeps its eight sites and stable ids', () {
+    expect(iken.catalogIkenConfigs.length, 8);
+    final byName = iken.catalogIkenByName;
+    expect(byName['Magus Manga']!.id, '1589747287364201069');
+    expect(byName['Magus Manga']!.baseUrl, 'https://magustoon.org');
+    expect(byName['Azora']!.langCode, 'ar');
+    expect(byName['Renascans']!.baseUrl, 'https://renascans.net');
+    expect(byName['Ken Scans']!.baseUrl, 'https://kencomics.com');
   });
 }
