@@ -26,6 +26,7 @@ python3 tool/catalog/gen_pizzareader_catalog.py
 python3 tool/catalog/gen_galleryadults_catalog.py
 python3 tool/catalog/gen_foolslide_catalog.py
 python3 tool/catalog/gen_iken_catalog.py
+python3 tool/catalog/gen_initmanga_catalog.py
 
 # Refresh MangaCatalog's baked grid covers from the live detail pages, then
 # regenerate (the cover file is committed, unlike the .data/ inputs).
@@ -45,6 +46,7 @@ python3 tool/catalog/gen_pizzareader_catalog.py --check
 python3 tool/catalog/gen_galleryadults_catalog.py --check
 python3 tool/catalog/gen_foolslide_catalog.py --check
 python3 tool/catalog/gen_iken_catalog.py --check
+python3 tool/catalog/gen_initmanga_catalog.py --check
 ```
 
 Then, because the payload feeds the runtime source registry:
@@ -53,7 +55,7 @@ Then, because the payload feeds the runtime source registry:
 flutter test test/catalog_integrity_test.dart test/keyoapp_source_test.dart \
   test/mangacatalog_source_test.dart test/yiimanga_source_test.dart \
   test/mangahub_source_test.dart test/pizzareader_source_test.dart \
-  test/foolslide_source_test.dart
+  test/foolslide_source_test.dart test/iken_source_test.dart test/initmanga_source_test.dart
 flutter analyze
 ```
 

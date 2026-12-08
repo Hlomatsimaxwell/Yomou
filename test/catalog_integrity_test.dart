@@ -17,6 +17,7 @@ import 'package:yomou/data/sources/catalog/galleryadults_catalog.g.dart'
 import 'package:yomou/data/sources/catalog/foolslide_catalog.g.dart'
     as foolslide;
 import 'package:yomou/data/sources/catalog/iken_catalog.g.dart' as iken;
+import 'package:yomou/data/sources/catalog/initmanga_catalog.g.dart' as initmanga;
 
 /// Guards the hand-off between the generated catalogs and the runtime registry.
 ///
@@ -38,6 +39,8 @@ void main() {
     'pizzareader': pizzareader.catalogPizzareaderConfigs,
     'galleryadults': galleryadults.catalogGalleryAdultsConfigs,
     'foolslide': foolslide.catalogFoolslideConfigs,
+    'iken': iken.catalogIkenConfigs,
+    'initmanga': initmanga.catalogInitmangaConfigs,
   };
 
   test('generated catalogs are non-empty with unique ids and names', () {
@@ -127,6 +130,14 @@ void main() {
       expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
     }
     for (final row in foolslide.catalogFoolslideSourceRows) {
+      expect(row['isEnabled'], true, reason: row['name'] as String);
+      expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
+    }
+    for (final row in iken.catalogIkenSourceRows) {
+      expect(row['isEnabled'], true, reason: row['name'] as String);
+      expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
+    }
+    for (final row in initmanga.catalogInitmangaSourceRows) {
       expect(row['isEnabled'], true, reason: row['name'] as String);
       expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
     }
@@ -334,5 +345,24 @@ void main() {
     expect(byName['Azora']!.langCode, 'ar');
     expect(byName['Renascans']!.baseUrl, 'https://renascans.net');
     expect(byName['Ken Scans']!.baseUrl, 'https://kencomics.com');
+  });
+
+  test('initmanga catalog keeps its eight sites and stable ids', () {
+    expect(initmanga.catalogInitmangaConfigs.length, 8);
+    final byName = initmanga.catalogInitmangaByName;
+    expect(byName.keys.toSet(), {
+      'Koreli Manga',
+      'Manga Drama',
+      'Manga Ruhu',
+      'Merlin Scans',
+      'Ori Manga',
+      'Paradox Scans',
+      'Ragnar Scans',
+      'Siyah Melek',
+    });
+    expect(byName['Manga Drama']!.baseUrl, 'https://mangadrama.com');
+    expect(byName['Manga Drama']!.langCode, 'en');
+    expect(byName['Koreli Manga']!.langCode, 'tr');
+    expect(initmanga.catalogInitmangaById['3174596843279946873']!.name, 'Manga Drama');
   });
 }
