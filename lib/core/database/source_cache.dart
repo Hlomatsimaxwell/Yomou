@@ -272,7 +272,15 @@ class SourceCache {
         'json': encode(value),
         'fetchedAt': DateTime.now().toIso8601String(),
       }, conflictAlgorithm: ConflictAlgorithm.replace);
-      onFresh?.call(value);
+      // Don't block the returned result on metadata persistence; it can be
+      // many DB writes (fan-out) and was causing DB lock contention/jank.
+      if (onFresh != null) {
+        unawaited(Future<void>(() async {
+          try {
+            await Future<void>.sync(() => onFresh(value));
+          } catch (_) {}
+        }));
+      }
       completer.complete(value);
       return value;
     } catch (e) {
@@ -291,14 +299,17 @@ class SourceCache {
     }
   }
 
-  static void _persistMangaList(String sourceId, List<Manga> items) {
-    for (final m in items) {
-      DatabaseHelper.instance.upsertManga(
-        mangaId: m.id,
-        title: m.title,
-        coverUrl: m.coverUrl,
-        sourceId: m.sourceId.isEmpty ? sourceId : m.sourceId,
-      );
-    }
+  static Future<void> _persistMangaList(String sourceId, List<Manga> items) async {
+    if (items.isEmpty) return;
+    await DatabaseHelper.instance.upsertMangaList([
+      for (final m in items)
+        {
+          'mangaId': m.id,
+          'title': m.title,
+          'coverUrl': m.coverUrl,
+          'sourceId': m.sourceId.isEmpty ? sourceId : m.sourceId,
+          'totalChapters': 0,
+        },
+    ]);
   }
 }

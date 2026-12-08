@@ -732,12 +732,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // opposite ends of the display, and wastes the width the content wants.
     final useRail = usesWideLayout(context);
 
-    // The Continue button is reachable from every tab now, not just History:
-    // resuming a manga is the app's primary action, so it should not require
-    // switching tabs first. Desktop keeps it in the rail; phone shows it
-    // beside the bar on every tab.
+    // The Continue button is shown on History only: resuming a manga belongs
+    // there, and keeping it on every tab crowded/overflowed the bottom nav on
+    // narrow screens.
     final showFab =
-        settings.showFloatingContinueButton && enabledTabs.contains(0);
+        settings.showFloatingContinueButton &&
+        _currentIndex == 0 &&
+        enabledTabs.contains(0);
     _visitedTabs.add(_currentIndex);
 
     // Shared by both layouts so the rail and the bar cannot drift into
@@ -1008,7 +1009,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ),
         ],
       ),
-      child: _buildNavRow(updatesCount, accent, settings, enabledTabs),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: _buildNavRow(updatesCount, accent, settings, enabledTabs),
+      ),
     );
     if (frosted) {
       return ClipRRect(
@@ -1171,7 +1175,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final children = <Widget>[];
     for (var i = 0; i < enabledTabs.length; i++) {
       if (i > 0) children.add(const SizedBox(width: 4));
-      children.add(_buildNavItem(enabledTabs[i], updatesCount, accent, settings));
+      children.add(Flexible(
+        fit: FlexFit.loose,
+        child: _buildNavItem(enabledTabs[i], updatesCount, accent, settings),
+      ));
     }
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -1525,9 +1532,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const SizedBox(width: 5),
-                        Flexible(
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 72),
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
                             child: Text(
                               _navLabel(context, index),
                               softWrap: false,

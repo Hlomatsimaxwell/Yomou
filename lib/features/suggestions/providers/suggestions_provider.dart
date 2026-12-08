@@ -28,9 +28,6 @@ const _suggestionLimit = 160;
 /// Per-source result cap.
 const _perSourceCap = 20;
 
-/// Raw fan-out pool size.
-const _rawFanoutPool = 280;
-
 /// Minimum results required.
 const _minResults = 12;
 
@@ -56,6 +53,12 @@ const _fanoutRetryWindow = Duration(seconds: 20);
 /// it at every source is what pushed the feed past [_fanoutDeadline] on a cold
 /// cache, so it runs against a bounded subset instead.
 const _maxGenreTagSources = 8;
+
+/// The feed fans out across active sources. Capping the set keeps a cold/open
+/// build from kicking off hundreds of DB/cache lookups and source fetches at
+/// once (which caused visible lag on the suggestions screen). The subset is
+/// spread across the registry so it still samples different sites/languages.
+const _maxFeedSources = 24;
 
 /// Resolves the app's enabled sources from the registry rows, collapsing
 /// duplicates that map to the same source id.
@@ -259,6 +262,7 @@ Future<List<Manga>> _fetchSuggestionPage(
         seedRows.add(row);
         continue;
       }
+      // For history rows, skip clearly-dropped series (cheap local heuristic).
       final total = (row['totalChapters'] as int?) ?? 0;
       double? percent;
       final lastReadChapter = (row['lastReadChapter'] as num?)?.toDouble() ?? 0;
@@ -344,8 +348,9 @@ final suggestionsProvider = FutureProvider.family<List<Manga>, String?>((
   // Re-roll the feed on a timer (recommendations + the Explore featured
   // carousel) without any interaction.
   ref.watch(periodicSuggestionsRefreshProvider);
-  final sources = boundVariantFamilies(
-    sourcesFromRows(ref.watch(visibleSourceRowsProvider)),
+  final sources = spreadAcross(
+    boundVariantFamilies(sourcesFromRows(ref.watch(visibleSourceRowsProvider))),
+    _maxFeedSources,
   );
   return ref.watch(suggestionPageFetcherProvider)(sources, genre, page: 1);
 });
@@ -397,7 +402,10 @@ class SuggestionsFeedNotifier
     final rows = watch
         ? ref.watch(visibleSourceRowsProvider)
         : ref.read(visibleSourceRowsProvider);
-    return boundVariantFamilies(sourcesFromRows(rows));
+    return spreadAcross(
+      boundVariantFamilies(sourcesFromRows(rows)),
+      _maxFeedSources,
+    );
   }
 
   @override

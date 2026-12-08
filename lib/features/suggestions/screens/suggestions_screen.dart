@@ -101,8 +101,8 @@ class _SuggestionsScreenState extends ConsumerState<SuggestionsScreen> {
     super.dispose();
   }
 
-  /// Re-fetches suggestions (and the genre chip list) across every active
-  /// source, forcing the disk cache to be bypassed so the user always sees
+  /// Re-fetches suggestions (and the genre chip list) across the active
+  /// sources, forcing the disk cache to be bypassed so the user always sees
   /// fresh results.
   Future<void> _refresh() async {
     if (_refreshing) return;
@@ -117,7 +117,9 @@ class _SuggestionsScreenState extends ConsumerState<SuggestionsScreen> {
     ref.invalidate(suggestionsProvider(_selectedGenre));
     ref.invalidate(suggestionsFeedProvider(_selectedGenre));
     try {
-      await ref.read(suggestionsProvider(_selectedGenre).future);
+      // Only await the feed the screen actually shows; the plain
+      // suggestionsProvider is kept for Explore/other consumers and will
+      // refresh lazily when they watch it.
       await ref.read(suggestionsFeedProvider(_selectedGenre).future);
     } catch (_) {}
     _refreshing = false;

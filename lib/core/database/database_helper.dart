@@ -1124,45 +1124,80 @@ class DatabaseHelper {
     String? sourceId,
     int totalChapters = 0,
   }) async {
-    final db = await instance.database;
-    final existing = await db.query(
-      'manga',
-      columns: ['coverUrl', 'sourceId', 'totalChapters'],
-      where: 'mangaId = ?',
-      whereArgs: [mangaId],
-      limit: 1,
-    );
-
-    if (existing.isNotEmpty) {
-      final row = existing.first;
-      final keepCustomTitle =
-          (row['originalTitle'] as String?)?.isNotEmpty == true;
-      final keepCustomCover =
-          (row['originalCoverUrl'] as String?)?.isNotEmpty == true;
-      await db.update(
-        'manga',
-        {
-          'title': keepCustomTitle ? (row['title'] ?? title) : title,
-          'coverUrl': keepCustomCover
-              ? (row['coverUrl'])
-              : (coverUrl ?? row['coverUrl']),
-          'sourceId': sourceId ?? row['sourceId'],
-          'totalChapters': totalChapters > 0
-              ? totalChapters
-              : (row['totalChapters'] as int? ?? 0),
-        },
-        where: 'mangaId = ?',
-        whereArgs: [mangaId],
-      );
-    } else {
-      await db.insert('manga', {
+    await upsertMangaList([
+      {
         'mangaId': mangaId,
         'title': title,
         'coverUrl': coverUrl,
         'sourceId': sourceId,
         'totalChapters': totalChapters,
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
-    }
+      }
+    ]);
+  }
+
+  /// Batched metadata upsert used by source-cache/list ingestion. Runs in one
+  /// transaction to avoid lock contention when many items arrive at once.
+  Future<void> upsertMangaList(List<Map<String, dynamic>> items) async {
+    if (items.isEmpty) return;
+    final db = await instance.database;
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final item in items) {
+        final mangaId = item['mangaId']?.toString() ?? '';
+        if (mangaId.isEmpty) continue;
+        final title = (item['title']?.toString() ?? 'Unknown');
+        final coverUrl = item['coverUrl']?.toString();
+        final sourceId = item['sourceId']?.toString();
+        final totalChapters = (item['totalChapters'] as int?) ?? 0;
+
+        final existing = await txn.query(
+          'manga',
+          columns: [
+            'coverUrl',
+            'sourceId',
+            'totalChapters',
+            'title',
+            'originalTitle',
+            'originalCoverUrl',
+          ],
+          where: 'mangaId = ?',
+          whereArgs: [mangaId],
+          limit: 1,
+        );
+
+        if (existing.isNotEmpty) {
+          final row = existing.first;
+          final keepCustomTitle =
+              (row['originalTitle'] as String?)?.isNotEmpty == true;
+          final keepCustomCover =
+              (row['originalCoverUrl'] as String?)?.isNotEmpty == true;
+          batch.update(
+            'manga',
+            {
+              'title': keepCustomTitle ? (row['title'] ?? title) : title,
+              'coverUrl': keepCustomCover
+                  ? (row['coverUrl'])
+                  : (coverUrl ?? row['coverUrl']),
+              'sourceId': sourceId ?? row['sourceId'],
+              'totalChapters': totalChapters > 0
+                  ? totalChapters
+                  : (row['totalChapters'] as int? ?? 0),
+            },
+            where: 'mangaId = ?',
+            whereArgs: [mangaId],
+          );
+        } else {
+          batch.insert('manga', {
+            'mangaId': mangaId,
+            'title': title,
+            'coverUrl': coverUrl,
+            'sourceId': sourceId,
+            'totalChapters': totalChapters,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   // Records that the user opened the manga detail when [liveTotal] chapters
