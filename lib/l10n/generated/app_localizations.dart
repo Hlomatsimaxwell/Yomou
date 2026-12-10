@@ -1610,6 +1610,78 @@ abstract class AppLocalizations {
   /// **'Cancel'**
   String get appLockCancel;
 
+  /// No description provided for @appLockUseBiometric.
+  ///
+  /// In en, this message translates to:
+  /// **'Use biometrics'**
+  String get appLockUseBiometric;
+
+  /// No description provided for @appLockBiometricReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock Yomou'**
+  String get appLockBiometricReason;
+
+  /// No description provided for @appLockBiometricUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Biometric unlock is not available on this device'**
+  String get appLockBiometricUnavailable;
+
+  /// No description provided for @appearanceBiometricUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock with biometrics'**
+  String get appearanceBiometricUnlock;
+
+  /// No description provided for @appearanceBiometricUnlockSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Use fingerprint or face to unlock the app'**
+  String get appearanceBiometricUnlockSubtitle;
+
+  /// No description provided for @appearanceAppLockTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock timeout'**
+  String get appearanceAppLockTimeout;
+
+  /// No description provided for @appLockTimeoutImmediately.
+  ///
+  /// In en, this message translates to:
+  /// **'Immediately'**
+  String get appLockTimeoutImmediately;
+
+  /// No description provided for @appLockTimeoutMinute.
+  ///
+  /// In en, this message translates to:
+  /// **'After 1 minute'**
+  String get appLockTimeoutMinute;
+
+  /// No description provided for @appLockTimeoutMinutes5.
+  ///
+  /// In en, this message translates to:
+  /// **'After 5 minutes'**
+  String get appLockTimeoutMinutes5;
+
+  /// No description provided for @appLockTimeoutMinutes15.
+  ///
+  /// In en, this message translates to:
+  /// **'After 15 minutes'**
+  String get appLockTimeoutMinutes15;
+
+  /// No description provided for @appLockTimeoutMinutesN.
+  ///
+  /// In en, this message translates to:
+  /// **'After {minutes} minutes'**
+  String appLockTimeoutMinutesN(int minutes);
+
+  /// No description provided for @appLockLockNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock app'**
+  String get appLockLockNow;
+
   /// No description provided for @homeRecent.
   ///
   /// In en, this message translates to:

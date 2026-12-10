@@ -859,6 +859,46 @@ class AppLocalizationsEs extends AppLocalizations {
   String get appLockCancel => 'Cancelar';
 
   @override
+  String get appLockUseBiometric => 'Usar biometría';
+
+  @override
+  String get appLockBiometricReason => 'Desbloquear Yomou';
+
+  @override
+  String get appLockBiometricUnavailable =>
+      'El desbloqueo biométrico no está disponible en este dispositivo';
+
+  @override
+  String get appearanceBiometricUnlock => 'Desbloquear con biometría';
+
+  @override
+  String get appearanceBiometricUnlockSubtitle =>
+      'Usa huella o rostro para desbloquear la app';
+
+  @override
+  String get appearanceAppLockTimeout => 'Tiempo de bloqueo';
+
+  @override
+  String get appLockTimeoutImmediately => 'Inmediatamente';
+
+  @override
+  String get appLockTimeoutMinute => 'Después de 1 minuto';
+
+  @override
+  String get appLockTimeoutMinutes5 => 'Después de 5 minutos';
+
+  @override
+  String get appLockTimeoutMinutes15 => 'Después de 15 minutos';
+
+  @override
+  String appLockTimeoutMinutesN(int minutes) {
+    return 'Después de $minutes minutos';
+  }
+
+  @override
+  String get appLockLockNow => 'Bloquear app';
+
+  @override
   String get homeRecent => 'Recientes';
 
   @override

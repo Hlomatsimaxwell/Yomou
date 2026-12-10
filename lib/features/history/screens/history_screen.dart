@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:yomou/core/theme/amoled.dart';
+import 'package:yomou/core/security/app_lock.dart';
 import 'package:yomou/widgets/cached_manga_image.dart';
 import 'package:yomou/widgets/material_symbol.dart';
 import 'package:yomou/widgets/manga_hero.dart';
@@ -970,6 +971,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
   void _showOverflowMenu(BuildContext context) async {
     final l = AppLocalizations.of(context);
+    final lock = ref.read(appLockProvider);
+    final protect = ref.read(appearanceSettingsProvider).protectApp;
+    final canLock = protect && lock.hasPin;
     await showIosMenuPanel<void>(
       context,
       children: [
@@ -981,6 +985,15 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             _refreshHistory();
           },
         ),
+        if (canLock)
+          IosMenuRow(
+            icon: MdiIcons.lockOutline,
+            label: l.appLockLockNow,
+            onTap: () {
+              Navigator.pop(context);
+              ref.read(appLockProvider.notifier).setLocked(true);
+            },
+          ),
         IosMenuRow(
           icon: MdiIcons.deleteOutline,
           label: l.historyClearTitle,

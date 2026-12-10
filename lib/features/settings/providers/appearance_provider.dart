@@ -165,6 +165,7 @@ class AppearanceSettings {
     required this.searchSuggestions,
     required this.mainScreenSections,
     required this.protectApp,
+    required this.appLockTimeoutMinutes,
     required this.screenshotPolicy,
     required this.useFrostedGlass,
     required this.reduceMotion,
@@ -209,6 +210,7 @@ class AppearanceSettings {
           'Updates': true,
         },
         protectApp: false,
+        appLockTimeoutMinutes: 0,
         screenshotPolicy: 'Allow',
         useFrostedGlass: false,
         reduceMotion: false,
@@ -240,6 +242,8 @@ class AppearanceSettings {
   final Map<String, bool> searchSuggestions;
   final Map<String, bool> mainScreenSections;
   final bool protectApp;
+  /// Minutes to wait before re-locking after background. 0 = immediately.
+  final int appLockTimeoutMinutes;
   final String screenshotPolicy;
   final bool useFrostedGlass;
 
@@ -287,6 +291,7 @@ class AppearanceSettings {
     Map<String, bool>? searchSuggestions,
     Map<String, bool>? mainScreenSections,
     bool? protectApp,
+    int? appLockTimeoutMinutes,
     String? screenshotPolicy,
     bool? useFrostedGlass,
     bool? reduceMotion,
@@ -324,6 +329,7 @@ class AppearanceSettings {
         mainScreenSections:
             mainScreenSections ?? this.mainScreenSections,
         protectApp: protectApp ?? this.protectApp,
+        appLockTimeoutMinutes: appLockTimeoutMinutes ?? this.appLockTimeoutMinutes,
         screenshotPolicy: screenshotPolicy ?? this.screenshotPolicy,
         useFrostedGlass: useFrostedGlass ?? this.useFrostedGlass,
         reduceMotion: reduceMotion ?? this.reduceMotion,
@@ -391,6 +397,7 @@ class _AppearancePersistence {
   static const _searchSuggestions = '${_prefix}searchSuggestions';
   static const _mainSections = '${_prefix}mainSections';
   static const _protectApp = '${_prefix}protectApp';
+  static const _appLockTimeoutMinutes = '${_prefix}appLockTimeoutMinutes';
   static const _screenshotPolicy = '${_prefix}screenshotPolicy';
   static const _frostedGlass = '${_prefix}frostedGlass';
   static const _reduceMotion = '${_prefix}reduceMotion';
@@ -429,6 +436,7 @@ class _AppearancePersistence {
       mainScreenSections: _decodeMap(p.getString(_mainSections)) ??
           AppearanceSettings.defaults().mainScreenSections,
       protectApp: p.getBool(_protectApp) ?? false,
+      appLockTimeoutMinutes: p.getInt(_appLockTimeoutMinutes) ?? 0,
       screenshotPolicy: p.getString(_screenshotPolicy) ?? 'Allow',
       useFrostedGlass: p.getBool(_frostedGlass) ?? false,
       reduceMotion: p.getBool(_reduceMotion) ?? false,
@@ -463,6 +471,7 @@ class _AppearancePersistence {
     await p.setString(_searchSuggestions, jsonEncode(s.searchSuggestions));
     await p.setString(_mainSections, jsonEncode(s.mainScreenSections));
     await p.setBool(_protectApp, s.protectApp);
+    await p.setInt(_appLockTimeoutMinutes, s.appLockTimeoutMinutes);
     await p.setString(_screenshotPolicy, s.screenshotPolicy);
     await p.setBool(_frostedGlass, s.useFrostedGlass);
     await p.setBool(_reduceMotion, s.reduceMotion);
@@ -574,6 +583,9 @@ class AppearanceSettingsNotifier extends StateNotifier<AppearanceSettings> {
 
   Future<void> setProtectApp(bool value) async =>
       set((s) => s.copyWith(protectApp: value));
+
+  Future<void> setAppLockTimeoutMinutes(int minutes) async =>
+      set((s) => s.copyWith(appLockTimeoutMinutes: minutes));
 
   Future<void> setScreenshotPolicy(String policy) async {
     set((s) => s.copyWith(screenshotPolicy: policy));

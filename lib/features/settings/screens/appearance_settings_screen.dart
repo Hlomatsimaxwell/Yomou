@@ -405,6 +405,15 @@ class AppearanceSettingsScreen extends ConsumerWidget {
                 value: settings.protectApp,
                 onChanged: (v) => _handleProtectAppToggle(context, ref, v),
               ),
+              if (settings.protectApp)
+                _BiometricUnlockTile(l: l),
+              if (settings.protectApp)
+                ListTile(
+                  leading: const Icon(MdiIcons.timerLockOutline),
+                  title: Text(l.appearanceAppLockTimeout),
+                  subtitle: Text(_lockTimeoutLabel(l, settings.appLockTimeoutMinutes)),
+                  onTap: () => _showLockTimeoutSheet(context, ref, settings, notifier),
+                ),
               ListTile(
                 leading: const KotatsuIcon('ic_data_privacy'),
                 title: Text(l.appearanceScreenshotPolicyTitle),
@@ -631,6 +640,46 @@ class AppearanceSettingsScreen extends ConsumerWidget {
     ThemeMode.light => l.appearanceThemeLight,
     ThemeMode.dark => l.appearanceThemeDark,
   };
+
+  String _lockTimeoutLabel(AppLocalizations l, int minutes) {
+    return switch (minutes) {
+      0 => l.appLockTimeoutImmediately,
+      1 => l.appLockTimeoutMinute,
+      5 => l.appLockTimeoutMinutes5,
+      15 => l.appLockTimeoutMinutes15,
+      _ => l.appLockTimeoutMinutesN(minutes),
+    };
+  }
+
+  void _showLockTimeoutSheet(
+    BuildContext context,
+    WidgetRef ref,
+    AppearanceSettings settings,
+    AppearanceSettingsNotifier notifier,
+  ) {
+    final l = AppLocalizations.of(context);
+    final options = <int>[0, 1, 5, 15];
+    showM3ModalSheet(
+      context,
+      title: l.appearanceAppLockTimeout,
+      children: [
+        for (final m in options)
+          ListTile(
+            title: Text(_lockTimeoutLabel(l, m)),
+            trailing: settings.appLockTimeoutMinutes == m
+                ? Icon(
+                    MdiIcons.check,
+                    color: Theme.of(context).colorScheme.primary,
+                  )
+                : null,
+            onTap: () {
+              notifier.setAppLockTimeoutMinutes(m);
+              Navigator.pop(context);
+            },
+          ),
+      ],
+    );
+  }
 
   String _languageLabel(AppLocalizations l, String code) {
     if (code == 'system') return l.languageFollowSystem;
@@ -1139,6 +1188,68 @@ class _AppIconChip extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _BiometricUnlockTile extends ConsumerStatefulWidget {
+  const _BiometricUnlockTile({required this.l});
+  final AppLocalizations l;
+
+  @override
+  ConsumerState<_BiometricUnlockTile> createState() => _BiometricUnlockTileState();
+}
+
+class _BiometricUnlockTileState extends ConsumerState<_BiometricUnlockTile> {
+  bool? _available;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final ok = await ref.read(appLockProvider.notifier).canUseBiometrics();
+    if (!mounted) return;
+    setState(() => _available = ok);
+  }
+
+  Future<void> _toggle(bool enable) async {
+    final controller = ref.read(appLockProvider.notifier);
+    if (!enable) {
+      await controller.setBiometricEnabled(false);
+      return;
+    }
+    final ok = await controller.authenticateBiometric(widget.l.appLockBiometricReason);
+    if (!mounted) return;
+    if (ok) {
+      await controller.setBiometricEnabled(true);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(widget.l.appLockBiometricUnavailable)),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = widget.l;
+    final state = ref.watch(appLockProvider);
+    if (_available == false) {
+      return ListTile(
+        leading: const Icon(MdiIcons.fingerprint),
+        title: Text(l.appearanceBiometricUnlock),
+        subtitle: Text(l.appLockBiometricUnavailable),
+        enabled: false,
+      );
+    }
+    return SwitchListTile(
+      secondary: const Icon(MdiIcons.fingerprint),
+      title: Text(l.appearanceBiometricUnlock),
+      subtitle: Text(l.appearanceBiometricUnlockSubtitle),
+      value: state.biometricEnabled,
+      onChanged: (_available == null) ? null : _toggle,
     );
   }
 }

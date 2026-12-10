@@ -6,6 +6,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   battery_plus
   file_selector_windows
   flutter_inappwebview_windows
+  local_auth_windows
   url_launcher_windows
 )
 

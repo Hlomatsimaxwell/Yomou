@@ -192,13 +192,57 @@ class _PinEntryViewState extends State<PinEntryView> {
 }
 
 /// Full-screen lock overlay shown above every route when the app is locked.
-class PinLockScreen extends ConsumerWidget {
+class PinLockScreen extends ConsumerStatefulWidget {
   const PinLockScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PinLockScreen> createState() => _PinLockScreenState();
+}
+
+class _PinLockScreenState extends ConsumerState<PinLockScreen> {
+  bool _prompted = false;
+  bool _biometricAvailable = false;
+  bool _authInProgress = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybePromptBiometric());
+  }
+
+  Future<void> _maybePromptBiometric({bool force = false}) async {
+    if (_authInProgress) return;
+    final controller = ref.read(appLockProvider.notifier);
+    final enabled = ref.read(appLockProvider).biometricEnabled;
+    if (!enabled) return;
+    if (_prompted && !force) return;
+    _prompted = true;
+    final available = await controller.canUseBiometrics();
+    if (!mounted) return;
+    setState(() => _biometricAvailable = available);
+    if (!available) return;
+    await _runBiometric();
+  }
+
+  Future<void> _runBiometric() async {
+    if (_authInProgress) return;
+    setState(() => _authInProgress = true);
+    final l = AppLocalizations.of(context);
+    final ok = await ref.read(appLockProvider.notifier).authenticateBiometric(
+          l.appLockBiometricReason,
+        );
+    if (!mounted) return;
+    setState(() => _authInProgress = false);
+    if (ok) {
+      ref.read(appLockProvider.notifier).setLocked(false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final controller = ref.read(appLockProvider.notifier);
+    final lock = ref.watch(appLockProvider);
     return Material(
       color: Theme.of(context).scaffoldBackgroundColor,
       child: SafeArea(
@@ -206,11 +250,26 @@ class PinLockScreen extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 48),
           child: Center(
             child: SingleChildScrollView(
-              child: PinEntryView(
-                title: l.appLockEnterTitle,
-                subtitle: l.appLockEnterSubtitle,
-                onVerify: controller.verify,
-                onSuccess: (_) => controller.setLocked(false),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PinEntryView(
+                    title: l.appLockEnterTitle,
+                    subtitle: l.appLockEnterSubtitle,
+                    onVerify: controller.verify,
+                    onSuccess: (_) => controller.setLocked(false),
+                  ),
+                  if (lock.biometricEnabled && _biometricAvailable) ...[
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: _authInProgress
+                          ? null
+                          : () => _maybePromptBiometric(force: true),
+                      icon: const Icon(MdiIcons.fingerprint),
+                      label: Text(l.appLockUseBiometric),
+                    ),
+                  ],
+                ],
               ),
             ),
           ),

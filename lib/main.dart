@@ -470,6 +470,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Future<int>? _initialTabIndex;
   bool _isContinuing = false;
   bool _wasBackgrounded = false;
+  DateTime? _backgroundedAt;
 
   // Tabs are built lazily: a tab is only constructed the first time it is
   // visited, then kept alive by the IndexedStack. This avoids paying for every
@@ -504,6 +505,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // Resolve the first tab before the first real frame so the UI does not
     // render tab 0 and then jump to "Last used" once prefs are loaded.
     _initialTabIndex = _resolveInitialTabIndex();
+    // A cold start counts as "away": lock before the first frame if enabled.
+    final lock = ref.read(appLockProvider);
+    final protect = ref.read(appearanceSettingsProvider).protectApp;
+    if (!lock.locked && lock.hasPin && protect) {
+      ref.read(appLockProvider.notifier).setLocked(true);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _bootstrap();
     });
@@ -538,21 +545,41 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 
   // Re-locks the app (if a PIN is set and "Protect the app" is on) whenever
-  // Yomou returns from the background.
+  // Yomou returns from the background. Ignore `inactive` (biometric/system
+  // prompts can trigger it) to avoid lock loops.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
+        state == AppLifecycleState.hidden) {
       _wasBackgrounded = true;
+      _backgroundedAt ??= DateTime.now();
     } else if (state == AppLifecycleState.resumed) {
       if (_wasBackgrounded) {
         _wasBackgrounded = false;
+        final bgAt = _backgroundedAt;
+        _backgroundedAt = null;
         final lock = ref.read(appLockProvider);
-        final protect = ref.read(appearanceSettingsProvider).protectApp;
-        if (!lock.locked && lock.hasPin && protect) {
-          ref.read(appLockProvider.notifier).setLocked(true);
+        final settings = ref.read(appearanceSettingsProvider);
+        final protect = settings.protectApp;
+        final lockController = ref.read(appLockProvider.notifier);
+        final suppress = lockController.consumeSuppressRelock();
+        final timeoutMinutes = settings.appLockTimeoutMinutes;
+        final elapsedOk = timeoutMinutes <= 0 ||
+            (bgAt != null &&
+                DateTime.now().difference(bgAt) >=
+                    Duration(minutes: timeoutMinutes));
+        if (!suppress &&
+            elapsedOk &&
+            !lock.locked &&
+            lock.hasPin &&
+            protect &&
+            !lockController.biometricAuthInProgress) {
+          lockController.setLocked(true);
         }
       }
+    } else if (state == AppLifecycleState.inactive) {
+      // No-op: transient overlays (biometrics, permission dialogs) can emit
+      // inactive without the app actually leaving the foreground.
     }
   }
 
