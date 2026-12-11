@@ -216,8 +216,8 @@ class _SuggestionsScreenState extends ConsumerState<SuggestionsScreen> {
     if (!mounted) return;
     setState(_selectedMangaIds.clear);
     ref.read(selectionActiveProvider.notifier).state = false;
-    ref.invalidate(suggestionsProvider(_selectedGenre));
-    ref.invalidate(suggestionsFeedProvider(_selectedGenre));
+    ref.read(suggestionsFeedProvider(_selectedGenre).notifier).removeDismissedKeys(keys);
+    ref.invalidate(suggestionsProvider);
     final l = AppLocalizations.of(context);
     showIosToast(
       context,
@@ -236,8 +236,8 @@ class _SuggestionsScreenState extends ConsumerState<SuggestionsScreen> {
     final key = DatabaseHelper.suggestionDismissKey(sourceId: manga.sourceId, mangaId: manga.id);
     await DatabaseHelper.instance.dismissSuggestions([manga]);
     if (!mounted) return;
-    ref.invalidate(suggestionsProvider(_selectedGenre));
-    ref.invalidate(suggestionsFeedProvider(_selectedGenre));
+    ref.read(suggestionsFeedProvider(_selectedGenre).notifier).removeDismissedKeys([key]);
+    ref.invalidate(suggestionsProvider);
     final l = AppLocalizations.of(context);
     showIosToast(
       context,

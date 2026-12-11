@@ -488,6 +488,27 @@ class SuggestionsFeedNotifier
     }
   }
 
+  /// Removes dismissed items from the current feed without refetching.
+  void removeDismissedKeys(Iterable<String> keys) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    final keySet = keys.toSet();
+    state = AsyncValue.data(
+      current.copyWith(
+        items: current.items
+            .where(
+              (m) => !keySet.contains(
+                DatabaseHelper.suggestionDismissKey(
+                  sourceId: m.sourceId,
+                  mangaId: m.id,
+                ),
+              ),
+            )
+            .toList(),
+      ),
+    );
+  }
+
   /// Re-loads page 1, discarding any previously loaded pages (pull-to-refresh).
   Future<void> reload() async {
     _page = 1;
