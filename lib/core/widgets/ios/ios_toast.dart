@@ -190,7 +190,10 @@ class _IosToastPillState extends State<_IosToastPill>
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Flexible(
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: MediaQuery.sizeOf(context).width - 140,
+                        ),
                         child: Text(
                           widget.message,
                           style: TextStyle(

@@ -219,19 +219,16 @@ class _SuggestionsScreenState extends ConsumerState<SuggestionsScreen> {
     ref.invalidate(suggestionsProvider(_selectedGenre));
     ref.invalidate(suggestionsFeedProvider(_selectedGenre));
     final l = AppLocalizations.of(context);
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(l.removedFromSuggestions),
-        action: SnackBarAction(
-          label: l.undo,
-          onPressed: () async {
-            await DatabaseHelper.instance.undismissSuggestions(keys);
-            ref.invalidate(suggestionsProvider(_selectedGenre));
-            ref.invalidate(suggestionsFeedProvider(_selectedGenre));
-          },
-        ),
-      ),
+    showIosToast(
+      context,
+      message: l.removedFromSuggestions,
+      actionLabel: l.undo,
+      duration: const Duration(seconds: 2),
+      onAction: () async {
+        await DatabaseHelper.instance.undismissSuggestions(keys);
+        ref.invalidate(suggestionsProvider(_selectedGenre));
+        ref.invalidate(suggestionsFeedProvider(_selectedGenre));
+      },
     );
   }
 
@@ -242,19 +239,16 @@ class _SuggestionsScreenState extends ConsumerState<SuggestionsScreen> {
     ref.invalidate(suggestionsProvider(_selectedGenre));
     ref.invalidate(suggestionsFeedProvider(_selectedGenre));
     final l = AppLocalizations.of(context);
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(l.removedFromSuggestions),
-        action: SnackBarAction(
-          label: l.undo,
-          onPressed: () async {
-            await DatabaseHelper.instance.undismissSuggestions([key]);
-            ref.invalidate(suggestionsProvider(_selectedGenre));
-            ref.invalidate(suggestionsFeedProvider(_selectedGenre));
-          },
-        ),
-      ),
+    showIosToast(
+      context,
+      message: l.removedFromSuggestions,
+      actionLabel: l.undo,
+      duration: const Duration(seconds: 2),
+      onAction: () async {
+        await DatabaseHelper.instance.undismissSuggestions([key]);
+        ref.invalidate(suggestionsProvider(_selectedGenre));
+        ref.invalidate(suggestionsFeedProvider(_selectedGenre));
+      },
     );
   }
 
