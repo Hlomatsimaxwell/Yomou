@@ -46,6 +46,7 @@ import '../sources/galleryadults_source.dart';
 import '../sources/foolslide_source.dart';
 import '../sources/iken_source.dart';
 import '../sources/initmanga_source.dart';
+import '../sources/masonry_source.dart';
 import '../models/madara_site_config.dart';
 import '../sources/catalog/madara_catalog.g.dart';
 import '../sources/catalog/manga_themesia_catalog.g.dart';
@@ -60,6 +61,7 @@ import '../sources/catalog/galleryadults_catalog.g.dart';
 import '../sources/catalog/foolslide_catalog.g.dart';
 import '../sources/catalog/iken_catalog.g.dart';
 import '../sources/catalog/initmanga_catalog.g.dart';
+import '../sources/catalog/masonry_catalog.g.dart';
 
 // 1. THE SOURCE REGISTRY
 //
@@ -224,6 +226,11 @@ MangaSource getSourceByName(String name) {
   final initmangaConfig = catalogInitmangaByName[name];
   if (initmangaConfig != null) {
     return _shared(initmangaConfig.id, () => InitmangaSource(initmangaConfig));
+  }
+
+  final masonryConfig = catalogMasonryByName[name];
+  if (masonryConfig != null) {
+    return _shared(masonryConfig.id, () => MasonrySource(masonryConfig));
   }
   switch (name) {
     case 'MangaDex': // <--- 2. ADD THIS CASE
@@ -408,6 +415,11 @@ MangaSource? getSourceBySourceId(String sourceId) {
   final initmangaConfig = catalogInitmangaById[sourceId];
   if (initmangaConfig != null) {
     return _shared(initmangaConfig.id, () => InitmangaSource(initmangaConfig));
+  }
+
+  final masonryConfig = catalogMasonryById[sourceId];
+  if (masonryConfig != null) {
+    return _shared(masonryConfig.id, () => MasonrySource(masonryConfig));
   }
   if (sourceId.startsWith('mangaball-')) {
     // The map is keyed by code and holds the language name, so the code is
@@ -923,6 +935,7 @@ class SourcesNotifier extends StateNotifier<List<Map<String, dynamic>>> {
     // Bundled Iken catalog: one Next.js JSON API driver behind every site.
     ...catalogIkenSourceRows,
     ...catalogInitmangaSourceRows,
+    ...catalogMasonrySourceRows,
   ];
 
   Future<void> _loadFromPrefs() async {

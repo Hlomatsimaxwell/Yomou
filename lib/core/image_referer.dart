@@ -46,6 +46,15 @@ class ImageReferer {
     // Juin Jutsu (FoolSlide) serves covers and scans from the site host, which
     // intermittently 403s a bare request and 200s when the site root is sent.
     'juinjutsureader.ovh': 'https://www.juinjutsureader.ovh/',
+    // Masonry gallery sites serve images from a `cdn.<site>` sibling which can
+    // 403 on a bare request; the site root is the referer that answers 200.
+    'cdn.elitebabes.com': 'https://www.elitebabes.com/',
+    'cdn.femjoyhunter.com': 'https://www.femjoyhunter.com/',
+    'cdn.ftvhunter.com': 'https://www.ftvhunter.com/',
+    'cdn.joymiihub.com': 'https://www.joymiihub.com/',
+    'cdn.metarthunter.com': 'https://www.metarthunter.com/',
+    'cdn.pmatehunter.com': 'https://pmatehunter.com/',
+    'cdn.xarthunter.com': 'https://xarthunter.com/',
   };
 
   /// Path prefix -> the referer that host expects, for sources whose image host
