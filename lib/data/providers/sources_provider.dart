@@ -47,6 +47,7 @@ import '../sources/foolslide_source.dart';
 import '../sources/iken_source.dart';
 import '../sources/initmanga_source.dart';
 import '../sources/masonry_source.dart';
+import '../sources/uzaymanga_source.dart';
 import '../models/madara_site_config.dart';
 import '../sources/catalog/madara_catalog.g.dart';
 import '../sources/catalog/manga_themesia_catalog.g.dart';
@@ -62,6 +63,7 @@ import '../sources/catalog/foolslide_catalog.g.dart';
 import '../sources/catalog/iken_catalog.g.dart';
 import '../sources/catalog/initmanga_catalog.g.dart';
 import '../sources/catalog/masonry_catalog.g.dart';
+import '../sources/catalog/uzaymanga_catalog.g.dart';
 
 // 1. THE SOURCE REGISTRY
 //
@@ -231,6 +233,11 @@ MangaSource getSourceByName(String name) {
   final masonryConfig = catalogMasonryByName[name];
   if (masonryConfig != null) {
     return _shared(masonryConfig.id, () => MasonrySource(masonryConfig));
+  }
+
+  final uzaymangaConfig = catalogUzaymangaByName[name];
+  if (uzaymangaConfig != null) {
+    return _shared(uzaymangaConfig.id, () => UzayMangaSource(uzaymangaConfig));
   }
   switch (name) {
     case 'MangaDex': // <--- 2. ADD THIS CASE
@@ -420,6 +427,11 @@ MangaSource? getSourceBySourceId(String sourceId) {
   final masonryConfig = catalogMasonryById[sourceId];
   if (masonryConfig != null) {
     return _shared(masonryConfig.id, () => MasonrySource(masonryConfig));
+  }
+
+  final uzaymangaConfig = catalogUzaymangaById[sourceId];
+  if (uzaymangaConfig != null) {
+    return _shared(uzaymangaConfig.id, () => UzayMangaSource(uzaymangaConfig));
   }
   if (sourceId.startsWith('mangaball-')) {
     // The map is keyed by code and holds the language name, so the code is
@@ -936,6 +948,7 @@ class SourcesNotifier extends StateNotifier<List<Map<String, dynamic>>> {
     ...catalogIkenSourceRows,
     ...catalogInitmangaSourceRows,
     ...catalogMasonrySourceRows,
+    ...catalogUzaymangaSourceRows,
   ];
 
   Future<void> _loadFromPrefs() async {

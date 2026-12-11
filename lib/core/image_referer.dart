@@ -55,6 +55,15 @@ class ImageReferer {
     'cdn.metarthunter.com': 'https://www.metarthunter.com/',
     'cdn.pmatehunter.com': 'https://pmatehunter.com/',
     'cdn.xarthunter.com': 'https://xarthunter.com/',
+    // UzayManga family: chapter images are served from per-site CDN subdomains
+    // under efsanelerden.men and 403 without the site referer.
+    'cdn-u.efsanelerden.men': 'https://uzaymanga.com/',
+    'cdn-el.efsanelerden.men': 'https://eldermanga.com/',
+    'cdn-l.efsanelerden.men': 'https://limonmanga.com/',
+    'cdn-a.efsanelerden.men': 'https://afroditscans.com/',
+    'cdn-m.efsanelerden.men': 'https://mangakulesi.com/',
+    'cdn-t.efsanelerden.men': 'https://tenshimanga.com/',
+    'cdn-e.efsanelerden.men': 'https://eskimangalar.com/',
   };
 
   /// Path prefix -> the referer that host expects, for sources whose image host
