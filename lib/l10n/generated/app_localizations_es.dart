@@ -2730,6 +2730,19 @@ class AppLocalizationsEs extends AppLocalizations {
   String get suggestionsLoadMore => 'Cargar más';
 
   @override
+  String get notInterested => 'No me interesa';
+
+  @override
+  String get notInterestedTip =>
+      'No se volverá a sugerir y los títulos similares contarán menos.';
+
+  @override
+  String get undo => 'Deshacer';
+
+  @override
+  String get removedFromSuggestions => 'Eliminado de sugerencias';
+
+  @override
   String get sourceFilter => 'Filtro';
 
   @override

@@ -200,6 +200,64 @@ class _SuggestionsScreenState extends ConsumerState<SuggestionsScreen> {
     );
   }
 
+  List<Manga> _selectedMangaItems(List<Manga> allManga) {
+    final ids = _selectedMangaIds;
+    return [for (final m in allManga) if (ids.contains(m.id)) m];
+  }
+
+  Future<void> _dismissSelected(List<Manga> allManga) async {
+    final selected = _selectedMangaItems(allManga);
+    if (selected.isEmpty) return;
+    final keys = [
+      for (final m in selected)
+        DatabaseHelper.suggestionDismissKey(sourceId: m.sourceId, mangaId: m.id),
+    ];
+    await DatabaseHelper.instance.dismissSuggestions(selected);
+    if (!mounted) return;
+    setState(_selectedMangaIds.clear);
+    ref.read(selectionActiveProvider.notifier).state = false;
+    ref.invalidate(suggestionsProvider(_selectedGenre));
+    ref.invalidate(suggestionsFeedProvider(_selectedGenre));
+    final l = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(l.removedFromSuggestions),
+        action: SnackBarAction(
+          label: l.undo,
+          onPressed: () async {
+            await DatabaseHelper.instance.undismissSuggestions(keys);
+            ref.invalidate(suggestionsProvider(_selectedGenre));
+            ref.invalidate(suggestionsFeedProvider(_selectedGenre));
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _dismissOne(Manga manga) async {
+    final key = DatabaseHelper.suggestionDismissKey(sourceId: manga.sourceId, mangaId: manga.id);
+    await DatabaseHelper.instance.dismissSuggestions([manga]);
+    if (!mounted) return;
+    ref.invalidate(suggestionsProvider(_selectedGenre));
+    ref.invalidate(suggestionsFeedProvider(_selectedGenre));
+    final l = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(l.removedFromSuggestions),
+        action: SnackBarAction(
+          label: l.undo,
+          onPressed: () async {
+            await DatabaseHelper.instance.undismissSuggestions([key]);
+            ref.invalidate(suggestionsProvider(_selectedGenre));
+            ref.invalidate(suggestionsFeedProvider(_selectedGenre));
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _buildSelectionBar(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final l = AppLocalizations.of(context);
@@ -254,6 +312,11 @@ class _SuggestionsScreenState extends ConsumerState<SuggestionsScreen> {
         Icon(MdiIcons.heartOutline, color: actionFg, size: 22),
         () => _favoriteSelected(allManga),
         label: l.favorite,
+      ),
+      navAction(
+        Icon(MdiIcons.thumbDownOutline, color: actionFg, size: 22),
+        () => _dismissSelected(allManga),
+        label: l.notInterested,
       ),
     ];
 
@@ -323,6 +386,15 @@ class _SuggestionsScreenState extends ConsumerState<SuggestionsScreen> {
                 onTap: () {
                   Navigator.pop(context);
                   _toggleSelectAll(allManga);
+                },
+              ),
+              _buildSheetRow(
+                icon: MdiIcons.thumbDownOutline,
+                label: l.notInterested,
+                color: fg,
+                onTap: () {
+                  Navigator.pop(context);
+                  _dismissSelected(allManga);
                 },
               ),
             ],
@@ -880,48 +952,66 @@ class _SuggestionsScreenState extends ConsumerState<SuggestionsScreen> {
         separatorBuilder: (context, index) => const SizedBox(height: 1),
         itemBuilder: (context, index) {
           final manga = items[index];
+          final isSelected = _selectedMangaIds.contains(manga.id);
           return ListTile(
             contentPadding: const EdgeInsets.symmetric(vertical: 4),
-          leading: ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(6),
-                border: Theme.of(context).brightness == Brightness.dark
-                    ? null
-                    : Border.all(color: Colors.black12),
+            leading: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(6),
+                  border: Theme.of(context).brightness == Brightness.dark
+                      ? null
+                      : Border.all(color: Colors.black12),
+                ),
+                child: CachedMangaImage(
+                  imageUrl: manga.coverUrl,
+                  width: 40,
+                  height: 56,
+                  fit: BoxFit.cover,
+                ),
               ),
-              child: CachedMangaImage(
-                imageUrl: manga.coverUrl,
-                width: 40,
-                height: 56,
-                fit: BoxFit.cover,
+            ),
+            title: Text(
+              manga.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: onSurface,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
               ),
             ),
-          ),
-          title: Text(
-            manga.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: onSurface,
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
+            subtitle: Text(
+              _sourceLabel(manga.sourceId),
+              style: TextStyle(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white54
+                    : const Color(0xFF49454F),
+                fontSize: 12,
+              ),
             ),
-          ),
-          subtitle: Text(
-            _sourceLabel(manga.sourceId),
-            style: TextStyle(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? Colors.white54
-                  : const Color(0xFF49454F),
-              fontSize: 12,
-            ),
-          ),
-          trailing: DownloadedMangaBadge(mangaId: manga.id),
-          onTap: () => _openManga(manga),
-        );
-      },
+            trailing: _isSelecting
+                ? (isSelected
+                    ? Icon(MdiIcons.checkCircle, color: Theme.of(context).colorScheme.primary)
+                    : const Icon(MdiIcons.circleOutline))
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DownloadedMangaBadge(mangaId: manga.id),
+                      IconButton(
+                        icon: const Icon(MdiIcons.thumbDownOutline, size: 20),
+                        tooltip: AppLocalizations.of(context).notInterested,
+                        onPressed: () => _dismissOne(manga),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
+                  ),
+            onTap: _isSelecting ? () => _toggleSelect(manga.id) : () => _openManga(manga),
+            onLongPress: () => _enterSelection(manga.id),
+            selected: isSelected,
+          );
+        },
       ),
     );
   }
@@ -935,6 +1025,7 @@ class _SuggestionsScreenState extends ConsumerState<SuggestionsScreen> {
         itemCount: items.length,
         itemBuilder: (context, index) {
         final manga = items[index];
+        final isSelected = _selectedMangaIds.contains(manga.id);
         return Container(
           margin: const EdgeInsets.only(bottom: 12),
           decoration: BoxDecoration(
@@ -949,10 +1040,14 @@ class _SuggestionsScreenState extends ConsumerState<SuggestionsScreen> {
                       offset: const Offset(0, 2),
                     ),
                   ],
+            border: isSelected
+                ? Border.all(color: Theme.of(context).colorScheme.primary, width: 2)
+                : null,
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
-            onTap: () => _openManga(manga),
+            onTap: _isSelecting ? () => _toggleSelect(manga.id) : () => _openManga(manga),
+            onLongPress: () => _enterSelection(manga.id),
             child: Padding(
               padding: const EdgeInsets.all(10),
               child: Row(
@@ -1019,6 +1114,18 @@ class _SuggestionsScreenState extends ConsumerState<SuggestionsScreen> {
                       ],
                     ),
                   ),
+                  if (!_isSelecting)
+                    IconButton(
+                      icon: const Icon(MdiIcons.thumbDownOutline, size: 20),
+                      tooltip: AppLocalizations.of(context).notInterested,
+                      onPressed: () => _dismissOne(manga),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  if (_isSelecting)
+                    Icon(
+                      isSelected ? MdiIcons.checkCircle : MdiIcons.circleOutline,
+                      color: isSelected ? Theme.of(context).colorScheme.primary : null,
+                    ),
                 ],
               ),
             ),
@@ -1208,6 +1315,27 @@ class _SuggestionsScreenState extends ConsumerState<SuggestionsScreen> {
                 ),
                 DownloadedMangaBadge(mangaId: manga.id),
                 FavoriteBadge(mangaId: manga.id),
+                if (!_isSelecting)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Material(
+                      color: Colors.black45,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => _dismissOne(manga),
+                        child: const Padding(
+                          padding: EdgeInsets.all(6),
+                          child: Icon(
+                            MdiIcons.thumbDownOutline,
+                            color: Colors.white,
+                            size: 18,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (isSelected)
                   Positioned.fill(
                     child: Container(

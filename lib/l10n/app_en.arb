@@ -1392,6 +1392,10 @@
   "suggestionsRefresh": "Suggestions refresh",
   "suggestionsRefreshTitle": "Suggestions refresh rate",
   "suggestionsLoadMore": "Load more",
+  "notInterested": "Not interested",
+  "notInterestedTip": "It will not be suggested again, and similar titles will count for less.",
+  "undo": "Undo",
+  "removedFromSuggestions": "Removed from suggestions",
   "@backupYearsAgo": {
     "placeholders": {
       "count": {

@@ -1129,6 +1129,10 @@
   "suggestionsRefresh": "Actualizar sugerencias",
   "suggestionsRefreshTitle": "Frecuencia de sugerencias",
   "suggestionsLoadMore": "Cargar más",
+  "notInterested": "No me interesa",
+  "notInterestedTip": "No se volverá a sugerir y los títulos similares contarán menos.",
+  "undo": "Deshacer",
+  "removedFromSuggestions": "Eliminado de sugerencias",
   "@descubrePick": {
     "placeholders": {
       "source": {

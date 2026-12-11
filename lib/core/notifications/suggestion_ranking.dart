@@ -210,6 +210,52 @@ int inexactIndexOf(List<String> rankedTags, String element, double threshold) {
   return -1;
 }
 
+/// Soft penalty for "Not interested" titles (Kotatsu-style).
+///
+/// Dismissed titles lower the weight of tags they lean on more than the reader
+/// does. One dislike in a liked genre barely moves it; repeated passes on a
+/// genre the reader doesn't read push it negative. This only nudges ranking; it
+/// does not hard-block a genre.
+Map<String, double> applyDismissalPenalty(
+  Map<String, double> taste,
+  Iterable<List<String>> dismissedTagSets,
+) {
+  if (dismissedTagSets.isEmpty) return Map<String, double>.of(taste);
+  final count = dismissedTagSets.length;
+  final shares = <String, int>{};
+  for (final tags in dismissedTagSets) {
+    final seen = <String>{};
+    for (final tag in tags) {
+      final key = normalizeTag(tag);
+      if (key.isEmpty) continue;
+      if (seen.add(key)) {
+        shares[key] = (shares[key] ?? 0) + 1;
+      }
+    }
+  }
+  const strengthBase = 1.0;
+  const softness = 4.0;
+  final strength = strengthBase * count / (count + softness);
+  final result = Map<String, double>.of(taste);
+  for (final entry in shares.entries) {
+    final liked = taste[entry.key] ?? 0.0;
+    final passedShare = entry.value / count;
+    final penalty = strength * math.max(0.0, passedShare - liked);
+    result[entry.key] = liked - penalty;
+  }
+  return result;
+}
+
+/// How much a candidate's tags echo the (possibly penalty-adjusted) taste map.
+/// Used to softly down-rank titles similar to dismissed ones.
+double tasteAffinity(List<String> tags, Map<String, double> taste) {
+  if (tags.isEmpty || taste.isEmpty) return 0.0;
+  final keys = tags.map(normalizeTag).where((t) => t.isNotEmpty).toSet();
+  if (keys.isEmpty) return 0.0;
+  final sum = keys.fold<double>(0.0, (s, t) => s + (taste[t] ?? 0.0));
+  return sum / math.sqrt(keys.length);
+}
+
 /// The reference's notification pick: one random manga from the best third of
 /// the ranked suggestions — the same index arithmetic as
 /// `Random.nextInt(0, (suggestions.size / 3).coerceAtLeast(1))`, an upper

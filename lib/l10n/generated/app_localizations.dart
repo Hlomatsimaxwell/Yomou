@@ -4843,6 +4843,30 @@ abstract class AppLocalizations {
   /// **'Load more'**
   String get suggestionsLoadMore;
 
+  /// No description provided for @notInterested.
+  ///
+  /// In en, this message translates to:
+  /// **'Not interested'**
+  String get notInterested;
+
+  /// No description provided for @notInterestedTip.
+  ///
+  /// In en, this message translates to:
+  /// **'It will not be suggested again, and similar titles will count for less.'**
+  String get notInterestedTip;
+
+  /// No description provided for @undo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get undo;
+
+  /// No description provided for @removedFromSuggestions.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed from suggestions'**
+  String get removedFromSuggestions;
+
   /// No description provided for @sourceFilter.
   ///
   /// In en, this message translates to:

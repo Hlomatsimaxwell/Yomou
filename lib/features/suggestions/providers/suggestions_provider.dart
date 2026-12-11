@@ -287,6 +287,7 @@ Future<List<Manga>> _fetchSuggestionPage(
   takeSeed(favSorted.take(20).toList());
 
   List<String> rankedTags = [];
+  var tasteByTag = <String, double>{};
   if (seedRows.isNotEmpty) {
     final corpus = TagStatistics.fromRows(await db.getMangaWithTags());
     final seedTags = <String>[
@@ -294,9 +295,27 @@ Future<List<Manga>> _fetchSuggestionPage(
         ..._storedTagList(row['tags']?.toString() ?? '[]'),
     ];
     rankedTags = distinctiveTags(seedTags, corpus.rarity, 10);
+    // Lightweight taste weights for "similar titles count for less" after a
+    // dismissal (Kotatsu-style soft penalty). Normalized to 0..1.
+    final counts = <String, int>{};
+    for (final t in seedTags) {
+      final key = normalizeTag(t);
+      if (key.isEmpty) continue;
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    final maxCount = counts.values.isEmpty ? 1 : counts.values.reduce(max);
+    tasteByTag = {
+      for (final e in counts.entries) e.key: e.value / maxCount,
+    };
+    final dismissedTagSets = await db.getDismissedSuggestionTagSets();
+    tasteByTag = applyDismissalPenalty(tasteByTag, dismissedTagSets);
   } else {
     rankedTags = await db.getUserTopTags(limit: 10);
+    final dismissedTagSets = await db.getDismissedSuggestionTagSets();
+    // No seed/taste profile yet; still apply penalties against an empty base.
+    tasteByTag = applyDismissalPenalty(const <String, double>{}, dismissedTagSets);
   }
+  final dismissedKeys = await db.getDismissedSuggestionKeys();
 
   final perSource = await WebViewFetcher.runBackground(
     () => _fanout(
@@ -320,7 +339,26 @@ Future<List<Manga>> _fetchSuggestionPage(
           _minResults.clamp(2, sources.length),
     ),
   );
-  return _mixSources(perSource);
+  var mixed = _mixSources(perSource);
+  if (dismissedKeys.isNotEmpty) {
+    mixed = mixed
+        .where((m) => !dismissedKeys.contains(
+              DatabaseHelper.suggestionDismissKey(sourceId: m.sourceId, mangaId: m.id),
+            ))
+        .toList();
+  }
+  // Softly down-rank titles similar to dismissed ones (Kotatsu-style).
+  if (tasteByTag.isNotEmpty && mixed.length > 1) {
+    final scored = <({Manga manga, int index, double score})>[];
+    for (var i = 0; i < mixed.length; i++) {
+      final m = mixed[i];
+      final aff = tasteAffinity(m.tags, tasteByTag);
+      scored.add((manga: m, index: i, score: aff - (i * 0.002)));
+    }
+    scored.sort((a, b) => b.score.compareTo(a.score));
+    mixed = [for (final s in scored) s.manga];
+  }
+  return mixed;
 }
 
 /// Fetches one page of the aggregated feed. Indirected through a provider so

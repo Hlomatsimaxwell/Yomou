@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:yomou/core/providers/incognito_provider.dart';
+import 'package:yomou/data/models/manga.dart';
 
 class DatabaseHelper {
   // Singleton pattern to ensure only one database connection exists
@@ -24,7 +25,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 18,
+      version: 19,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
     );
@@ -106,6 +107,9 @@ class DatabaseHelper {
       await db.execute(
         'ALTER TABLE manga ADD COLUMN isPinned INTEGER DEFAULT 0',
       );
+    }
+    if (oldVersion < 19) {
+      await _createDismissedSuggestionsTable(db);
     }
   }
 
@@ -254,6 +258,7 @@ class DatabaseHelper {
     await _createNotificationLogTable(db);
     await _createReadingTimeTable(db);
     await _createDownloadJobsTable(db);
+    await _createDismissedSuggestionsTable(db);
   }
 
   // Accumulates measured reading time per manga per calendar day. Feeds the
@@ -356,6 +361,23 @@ class DatabaseHelper {
         UNIQUE(mangaId, chapterId)
       )
     ''');
+  }
+
+  Future _createDismissedSuggestionsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS dismissed_suggestions (
+        key TEXT PRIMARY KEY,
+        mangaId TEXT NOT NULL,
+        sourceId TEXT NOT NULL,
+        title TEXT NOT NULL,
+        tags TEXT DEFAULT '[]',
+        dismissedAt TEXT NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_dismissed_suggestions_dismissedAt '
+      'ON dismissed_suggestions (dismissedAt DESC)',
+    );
   }
 
   // Method to mark a chapter as read
@@ -1088,6 +1110,70 @@ class DatabaseHelper {
   Future<void> deleteBookmark(int id) async {
     final db = await instance.database;
     await db.delete('bookmarks', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ---- Dismissed suggestions ("Not interested") ----
+
+  static String suggestionDismissKey({
+    required String sourceId,
+    required String mangaId,
+  }) {
+    final s = sourceId.trim();
+    final m = mangaId.trim();
+    if (s.isNotEmpty) return 'id:$s\u0000$m';
+    return 'title:${m.toLowerCase().replaceAll(RegExp(r"[^a-z0-9]"), "")}';
+  }
+
+  Future<void> dismissSuggestions(List<Manga> manga) async {
+    if (manga.isEmpty) return;
+    final db = await instance.database;
+    final now = DateTime.now().toIso8601String();
+    final batch = db.batch();
+    for (final m in manga) {
+      final key = suggestionDismissKey(sourceId: m.sourceId, mangaId: m.id);
+      if (key == 'id:\u0000' || key == 'title:') continue;
+      batch.insert('dismissed_suggestions', {
+        'key': key,
+        'mangaId': m.id,
+        'sourceId': m.sourceId,
+        'title': m.title,
+        'tags': jsonEncode(m.tags),
+        'dismissedAt': now,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    await batch.commit(noResult: true);
+  }
+
+  Future<void> undismissSuggestions(List<String> keys) async {
+    if (keys.isEmpty) return;
+    final db = await instance.database;
+    final batch = db.batch();
+    for (final key in keys) {
+      batch.delete('dismissed_suggestions', where: 'key = ?', whereArgs: [key]);
+    }
+    await batch.commit(noResult: true);
+  }
+
+  Future<Set<String>> getDismissedSuggestionKeys() async {
+    final db = await instance.database;
+    final rows = await db.query('dismissed_suggestions', columns: ['key']);
+    return rows.map((r) => r['key']?.toString() ?? '').where((k) => k.isNotEmpty).toSet();
+  }
+
+  Future<List<List<String>>> getDismissedSuggestionTagSets() async {
+    final db = await instance.database;
+    final rows = await db.query('dismissed_suggestions', columns: ['tags']);
+    final out = <List<String>>[];
+    for (final row in rows) {
+      final raw = row['tags'] as String? ?? '[]';
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is! List) continue;
+        final tags = [for (final e in decoded) if (e is String && e.trim().isNotEmpty) e];
+        if (tags.isNotEmpty) out.add(tags);
+      } catch (_) {}
+    }
+    return out;
   }
 
   // ---- Downloads ----
