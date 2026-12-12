@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-12
+
+### Added
+- **New source families** — config-driven InitManga (4 sites), Iken (8 sites), Masonry gallery (7 sites) and UzayManga (7 sites) source families, with catalog generators/checks, registry wiring and parser tests.
+- **Biometric app unlock** — optional biometric unlock on top of the app PIN (auto-prompt with PIN fallback), plus lock-timeout options and a manual “Lock app” action in History.
+
+### Changed
+- **Suggestions “Not interested”** — thumbs-down on suggestion cards (and long-press multi-select) hides a title from suggestions and softly down-ranks similar titles; dismiss is undoable.
+- **Alternatives search** — refactored to a single bounded search stream (limited concurrency/progress updates) to reduce lag when loading and migrating.
+
+### Fixed
+- **Suggestions feed** — reduced lag, fixed nav overflow, and removed disliked items from the feed without a full refetch.
+- **NSFW notification filtering** — “Disable NSFW notifications” now also respects NSFW-flagged sources and uses a unified tag matcher, so NSFW updates are filtered more reliably.
+
 ## [1.5.0] - 2026-12-06
 
 ### Added

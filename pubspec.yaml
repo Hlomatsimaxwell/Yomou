@@ -2,7 +2,7 @@ name: yomou
 description: "Yomou - a Kotatsu-style manga reader."
 publish_to: 'none'
 
-version: 1.5.0+327
+version: 1.6.0+328
 license: Apache-2.0
 
 environment:
