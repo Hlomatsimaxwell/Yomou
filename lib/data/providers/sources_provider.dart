@@ -1108,6 +1108,20 @@ final sourcesProvider =
 /// need the `nsfw: true` flag to be filtered automatically.
 bool isNsfwSource(Map<String, dynamic> source) => source['nsfw'] == true;
 
+/// Source-level NSFW check for background work, where tags may be missing.
+/// Mirrors Kotatsu's source/content-type check (`Manga.isNsfw()` =
+/// contentRating ADULT or source.isNsfw()). The registry's `nsfw: true` flag is
+/// the app-side equivalent of Kotatsu's `ContentType.HENTAI`.
+Set<String>? _nsfwSourceIds;
+bool isNsfwSourceId(String sourceId) {
+  final ids = _nsfwSourceIds ??= {
+    for (final row in SourcesNotifier.defaultSources)
+      if (isNsfwSource(row))
+        getSourceByName(row['name'] as String? ?? '').id,
+  };
+  return ids.contains(sourceId);
+}
+
 /// All source rows, minus any flagged NSFW when "Disable NSFW" is on, and
 /// minus any contradicting the reader's content preferences (languages and
 /// formats picked on the welcome sheet).

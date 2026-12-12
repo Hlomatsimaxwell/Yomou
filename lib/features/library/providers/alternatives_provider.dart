@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomou/core/database/source_cache.dart';
 import 'package:yomou/data/models/manga.dart';
@@ -76,6 +78,43 @@ final configuredAltSourcesProvider = Provider<List<AltSource>>((ref) {
 /// already loaded.
 final Map<String, int> _altTotals = {};
 
+/// Global limiter for chapter-count requests. The old per-source pool (4
+/// workers) was multiplied by every source being searched at once, which
+/// flooded slow devices/network and made the screen janky.
+class _AsyncPool {
+  _AsyncPool(this._max);
+  final int _max;
+  int _active = 0;
+  final List<void Function()> _queue = <void Function()>[];
+
+  Future<T> run<T>(Future<T> Function() task) {
+    final c = Completer<T>();
+    void start() {
+      _active++;
+      () async {
+        try {
+          c.complete(await task());
+        } catch (e, st) {
+          c.completeError(e, st);
+        } finally {
+          _active--;
+          if (_queue.isNotEmpty) {
+            _queue.removeAt(0)();
+          }
+        }
+      }();
+    }
+    if (_active < _max) {
+      start();
+    } else {
+      _queue.add(start);
+    }
+    return c.future;
+  }
+}
+
+final _altTotalsPool = _AsyncPool(3);
+
 /// Searches ONE configured source for [query] and returns its hits (with
 /// chapter counts filled in from the shared cache). Each source resolves
 /// independently so the UI can append rows and bump the source counter as each
@@ -119,24 +158,24 @@ final sourceAlternativesProvider = FutureProvider.family<SourceAltResult, ({
 });
 
 Future<void> _fillTotals(MangaSource source, List<Manga> manga) async {
-  var cursor = 0;
-  Future<void> worker() async {
-    while (true) {
-      final i = cursor++;
-      if (i >= manga.length) return;
-      final m = manga[i];
-      final key = '${source.id}|${m.id}';
-      if (_altTotals.containsKey(key)) continue;
-      try {
-        final total = await source
-            .getTotalChapters(m.id)
-            .timeout(const Duration(seconds: 6));
-        _altTotals[key] = total;
-      } catch (_) {}
-    }
-  }
-
-  await Future.wait([for (var k = 0; k < 4; k++) worker()]);
+  // Only count a small top slice; counting every hit from every source is
+  // expensive and the UI only needs enough to compare/rank likely matches.
+  final targets = manga.take(8).toList();
+  await Future.wait([
+    for (final m in targets)
+      () async {
+        final key = '${source.id}|${m.id}';
+        if (_altTotals.containsKey(key)) return;
+        try {
+          final total = await _altTotalsPool.run(
+            () => source
+                .getTotalChapters(m.id)
+                .timeout(const Duration(seconds: 6)),
+          );
+          _altTotals[key] = total;
+        } catch (_) {}
+      }(),
+  ]);
 }
 
 /// Simple deterministic relevance score for "Best match" ordering: prefer exact

@@ -759,13 +759,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // opposite ends of the display, and wastes the width the content wants.
     final useRail = usesWideLayout(context);
 
-    // The Continue button is shown on History only: resuming a manga belongs
-    // there, and keeping it on every tab crowded/overflowed the bottom nav on
-    // narrow screens.
+    // On tablet/wide layout the FAB can live on every tab without crowding
+    // the nav rail. On mobile it stays hidden to avoid covering the bottom nav.
     final showFab =
         settings.showFloatingContinueButton &&
-        _currentIndex == 0 &&
-        enabledTabs.contains(0);
+        useRail &&
+        enabledTabs.contains(_currentIndex);
     _visitedTabs.add(_currentIndex);
 
     // Shared by both layouts so the rail and the bar cannot drift into

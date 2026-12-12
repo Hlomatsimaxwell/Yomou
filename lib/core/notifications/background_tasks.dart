@@ -582,7 +582,11 @@ Future<void> runSuggestedDigest({DateTime? deadline}) async {
       }
       if (excludeNsfw) {
         found = found
-            .where((manga) => !NotificationSettings.tagsAreNsfw(manga.tags))
+            .where(
+              (manga) =>
+                  !isNsfwSourceId(manga.sourceId) &&
+                  !NotificationSettings.tagsAreNsfw(manga.tags),
+            )
             .toList();
       }
       // TODO temporary diagnostics, remove before commit
@@ -702,7 +706,11 @@ Future<void> runSuggestedDigest({DateTime? deadline}) async {
           );
     }
     if (chapterCount <= 0) continue;
-    if (excludeNsfw && NotificationSettings.tagsAreNsfw(details.tags)) continue;
+    if (excludeNsfw &&
+        (isNsfwSourceId(candidate.$1.sourceId) ||
+            NotificationSettings.tagsAreNsfw(details.tags))) {
+      continue;
+    }
     if (allowedCategories.isNotEmpty &&
         !allowedCategories.any(details.tags.contains)) {
       continue;

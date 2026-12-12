@@ -31,22 +31,33 @@ class NotificationSettings {
 
   /// Genre tags treated as mature/adult. Series matching any of these are
   /// skipped from notifications when "Disable NSFW notifications" is on.
+  /// Kept broad (Kotatsu also keys off source/content rating); this is the
+  /// tag fallback when source metadata isn't enough.
   static const List<String> nsfwMarkers = [
-    'Ecchi',
-    'Hentai',
-    'Adult',
-    'Smut',
-    'Sexual Violence',
-    'Mature',
-    'Gore',
-    'NSFW',
+    'ecchi',
+    'hentai',
+    'adult',
+    'smut',
+    'sexual violence',
+    'mature',
+    'gore',
+    'nsfw',
+    'porn',
+    'r18',
+    '18+',
+    'erotica',
+    'lewd',
   ];
 
   static bool tagsAreNsfw(List<String> tags) {
-    final lower = tags.map((t) => t.toLowerCase()).toList();
-    return nsfwMarkers.any(
-      (marker) => lower.any((tag) => tag.contains(marker.toLowerCase())),
-    );
+    for (final raw in tags) {
+      final tag = raw.trim().toLowerCase();
+      if (tag.isEmpty) continue;
+      for (final marker in nsfwMarkers) {
+        if (tag == marker || tag.contains(marker)) return true;
+      }
+    }
+    return false;
   }
 
   // --- Wi-Fi only ----------------------------------------------------------

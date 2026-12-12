@@ -224,8 +224,18 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
     return list;
   }
 
+  List<AltSource> _sourcesToQuery(List<AltSource> configured) {
+    return configured.where((s) {
+      if (_showOnlyEnabled && !s.isEnabled) return false;
+      if (_selectedSources.isNotEmpty && !_selectedSources.contains(s.id)) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
+
   Future<void> _refresh() async {
-    final configured = ref.read(configuredAltSourcesProvider);
+    final configured = _sourcesToQuery(ref.read(configuredAltSourcesProvider));
     final futures = <Future<void>>[];
     for (final s in configured) {
       final provider = sourceAlternativesProvider((
@@ -250,10 +260,11 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
     final bg = dark ? Theme.of(context).scaffoldBackgroundColor : _screenLightBg;
 
     final configured = ref.watch(configuredAltSourcesProvider);
+    final queried = _sourcesToQuery(configured);
     final rows = <_Row>[];
     var stillLoading = 0;
     var withResults = 0;
-    for (final s in configured) {
+    for (final s in queried) {
       final v = ref.watch(sourceAlternativesProvider((
         sourceId: s.id,
         sourceName: s.name,

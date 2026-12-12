@@ -3,6 +3,7 @@ import 'dart:isolate';
 
 import 'package:flutter/services.dart';
 import 'package:yomou/core/database/database_helper.dart';
+import 'package:yomou/core/notifications/notification_settings.dart';
 import 'package:yomou/data/providers/sources_provider.dart';
 
 /// A library entry enriched with its live chapter count from its source.
@@ -253,7 +254,14 @@ class UpdateChecker {
       }
 
       final tags = _storedTags(row);
-      if (excludeNsfw && _tagsAreNsfw(tags)) return null;
+      // Kotatsu-Redo's Manga.isNsfw() = contentRating ADULT or source.isNsfw().
+      // Yomou lacks a content rating on library rows, so use the source flag
+      // OR an NSFW tag -- tags alone were missing NSFW titles whose tags were
+      // empty/unmatched, which is why the toggle looked inert.
+      if (excludeNsfw &&
+          (isNsfwSourceId(mangaSourceId) || NotificationSettings.tagsAreNsfw(tags))) {
+        return null;
+      }
       if (allowedCategories.isNotEmpty &&
           tags.toSet().intersection(allowedCategories).isEmpty) {
         return null;
@@ -281,7 +289,7 @@ class UpdateChecker {
         latestChapterTitle: latest?.$1 ?? 'New chapter',
         latestChapterDate: latest?.$2,
         isFavorite: isFavorite,
-        isNsfw: _tagsAreNsfw(tags),
+        isNsfw: isNsfwSourceId(mangaSourceId) || NotificationSettings.tagsAreNsfw(tags),
       ).toJson();
     } catch (_) {
       return null;
@@ -298,8 +306,4 @@ class UpdateChecker {
     }
   }
 
-  static bool _tagsAreNsfw(List<String> tags) {
-    const nsfwSet = {'hentai', 'adult', 'smut', 'r18', 'nsfw', 'porn'};
-    return tags.any((t) => nsfwSet.contains(t.toLowerCase()));
-  }
 }
