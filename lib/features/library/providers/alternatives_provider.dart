@@ -78,6 +78,139 @@ final configuredAltSourcesProvider = Provider<List<AltSource>>((ref) {
 /// already loaded.
 final Map<String, int> _altTotals = {};
 
+/// One row emitted by the alternatives search.
+typedef AltSearchRow = ({AltSource alt, AltMangaHit hit});
+
+class AlternativesSearchState {
+  const AlternativesSearchState({
+    this.rows = const <AltSearchRow>[],
+    this.completedSources = 0,
+    this.totalSources = 0,
+    this.running = false,
+    this.query = '',
+  });
+
+  final List<AltSearchRow> rows;
+  final int completedSources;
+  final int totalSources;
+  final bool running;
+  final String query;
+
+  AlternativesSearchState copyWith({
+    List<AltSearchRow>? rows,
+    int? completedSources,
+    int? totalSources,
+    bool? running,
+    String? query,
+  }) {
+    return AlternativesSearchState(
+      rows: rows ?? this.rows,
+      completedSources: completedSources ?? this.completedSources,
+      totalSources: totalSources ?? this.totalSources,
+      running: running ?? this.running,
+      query: query ?? this.query,
+    );
+  }
+}
+
+final alternativesSearchProvider = StateNotifierProvider.autoDispose<
+    AlternativesSearchController, AlternativesSearchState>((ref) {
+  return AlternativesSearchController();
+});
+
+class AlternativesSearchController extends StateNotifier<AlternativesSearchState> {
+  AlternativesSearchController() : super(const AlternativesSearchState());
+
+  int _job = 0;
+
+  void clear() {
+    _job++;
+    state = const AlternativesSearchState();
+  }
+
+  Future<void> search(String query, List<AltSource> sources) async {
+    final trimmed = query.trim();
+    final job = ++_job;
+    if (trimmed.isEmpty) {
+      state = AlternativesSearchState(query: trimmed);
+      return;
+    }
+    state = AlternativesSearchState(
+      running: true,
+      totalSources: sources.length,
+      query: trimmed,
+    );
+    if (sources.isEmpty) {
+      state = state.copyWith(running: false);
+      return;
+    }
+
+    const maxParallelism = 6;
+    var index = 0;
+    var completed = 0;
+    final rows = <AltSearchRow>[];
+
+    Future<void> worker() async {
+      while (true) {
+        if (job != _job) return;
+        final i = index++;
+        if (i >= sources.length) return;
+        final alt = sources[i];
+        try {
+          final source = getSourceBySourceId(alt.id) ?? alt.source;
+          final manga = await SourceCache.mangaList(
+            sourceId: source.id,
+            kind: 'title',
+            arg: trimmed.toLowerCase(),
+            page: 1,
+            fetch: () => source.searchByTitle(trimmed),
+          );
+          final unique = <Manga>[];
+          final seenIds = <String>{};
+          for (final m in manga) {
+            if (seenIds.add(m.id)) unique.add(m);
+          }
+          await _fillTotals(source, unique);
+          if (job != _job) return;
+          for (final m in unique) {
+            rows.add((
+              alt: alt,
+              hit: AltMangaHit(
+                m,
+                totalChapters: _altTotals['${source.id}|${m.id}'],
+              ),
+            ));
+          }
+        } catch (_) {
+          // ignore per-source failure; progress still advances
+        }
+        if (job != _job) return;
+        completed++;
+        state = state.copyWith(
+          rows: List<AltSearchRow>.of(rows),
+          completedSources: completed,
+          totalSources: sources.length,
+          running: completed < sources.length,
+          query: trimmed,
+        );
+      }
+    }
+
+    final workerCount = sources.length < maxParallelism ? sources.length : maxParallelism;
+    await Future.wait([for (var i = 0; i < workerCount; i++) worker()]);
+    if (job == _job) {
+      state = state.copyWith(
+        rows: List<AltSearchRow>.of(rows),
+        completedSources: completed,
+        totalSources: sources.length,
+        running: false,
+        query: trimmed,
+      );
+    }
+  }
+}
+
+
 /// Global limiter for chapter-count requests. The old per-source pool (4
 /// workers) was multiplied by every source being searched at once, which
 /// flooded slow devices/network and made the screen janky.

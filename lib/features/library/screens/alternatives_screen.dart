@@ -70,6 +70,7 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
   bool _sameType = false;
   final Set<String> _selectedSources = <String>{};
   String? _preferredSourceId;
+  String _lastSearchKey = '';
 
   @override
   void initState() {
@@ -79,6 +80,7 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
     _searchController.addListener(_onTextChanged);
     _searchFocus.addListener(_onFocusChanged);
     _loadPreferredSource();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncSearch());
   }
 
   void _onTextChanged() {
@@ -131,6 +133,7 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
       _searchActive = false;
     });
     _searchFocus.unfocus();
+    _syncSearch(force: true);
   }
 
   void _onSearchChanged(String value) {
@@ -143,6 +146,7 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
         _activeQuery = q;
         _sort = _AltSort.best;
       });
+      _syncSearch(force: true);
     });
   }
 
@@ -177,7 +181,7 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
     return cur.any(cand.contains);
   }
 
-  List<_Row> _filtered(List<_Row> all) {
+  List<AltSearchRow> _filtered(List<AltSearchRow> all) {
     var list = all.where((r) {
       if (_showOnlyEnabled && !r.alt.isEnabled) return false;
       if (_selectedSources.isNotEmpty && !_selectedSources.contains(r.alt.id)) {
@@ -234,23 +238,34 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
     }).toList();
   }
 
+  String _searchKey(String query, List<AltSource> sources) {
+    final ids = sources.map((s) => s.id).toList()..sort();
+    return '${query.trim().toLowerCase()}|${ids.join(',')}';
+  }
+
+  void _syncSearch({bool force = false}) {
+    final configured = ref.read(configuredAltSourcesProvider);
+    final queried = _sourcesToQuery(configured);
+    final key = _searchKey(_activeQuery, queried);
+    if (!force && key == _lastSearchKey) return;
+    _lastSearchKey = key;
+    ref.read(alternativesSearchProvider.notifier).search(_activeQuery, queried);
+  }
+
   Future<void> _refresh() async {
     final configured = _sourcesToQuery(ref.read(configuredAltSourcesProvider));
-    final futures = <Future<void>>[];
     for (final s in configured) {
-      final provider = sourceAlternativesProvider((
-        sourceId: s.id,
-        sourceName: s.name,
-        query: _activeQuery,
-      ));
       SourceCache.invalidatePrefix('${s.id}/list/');
-      ref.invalidate(provider);
-      futures.add(
-        ref.read(provider.future).then((_) {}).catchError((_) {}),
-      );
     }
-    await Future.wait(futures);
-    if (mounted) setState(() {});
+    _lastSearchKey = '';
+    _syncSearch(force: true);
+    final started = DateTime.now();
+    while (mounted) {
+      final st = ref.read(alternativesSearchProvider);
+      if (!st.running) break;
+      if (DateTime.now().difference(started) > const Duration(seconds: 30)) break;
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    }
   }
 
   @override
@@ -261,27 +276,22 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
 
     final configured = ref.watch(configuredAltSourcesProvider);
     final queried = _sourcesToQuery(configured);
-    final rows = <_Row>[];
-    var stillLoading = 0;
-    var withResults = 0;
-    for (final s in queried) {
-      final v = ref.watch(sourceAlternativesProvider((
-        sourceId: s.id,
-        sourceName: s.name,
-        query: _activeQuery,
-      )));
-      if (v.isLoading) {
-        stillLoading++;
-        continue;
-      }
-      final data = v.valueOrNull;
-      if (data != null && data.hasHits) {
-        withResults++;
-        for (final hit in data.hits) {
-          rows.add((alt: s, hit: hit));
-        }
-      }
+    final search = ref.watch(alternativesSearchProvider);
+    // Keep a single bounded search running for the current query+scope.
+    final key = _searchKey(_activeQuery, queried);
+    if (key != _lastSearchKey && _activeQuery.trim().isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncSearch();
+      });
+    } else if (_activeQuery.trim().isEmpty && search.query.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(alternativesSearchProvider.notifier).clear();
+      });
     }
+
+    final rows = search.rows;
+    final stillLoading = search.running ? (search.totalSources - search.completedSources) : 0;
+    final withResults = <String>{for (final r in rows) r.alt.id}.length;
 
     return Scaffold(
       backgroundColor: bg,
@@ -336,11 +346,11 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
       ),
       body: Column(
         children: [
-          _buildFilterBar(l, dark, withResults, configured.length),
+          _buildFilterBar(l, dark, withResults, search.totalSources == 0 ? queried.length : search.totalSources),
           Expanded(
             child: _buildContent(l, dark, rows, stillLoading),
           ),
-          if (stillLoading > 0) _FooterSpinner(dark: dark),
+          if (search.running) _FooterSpinner(dark: dark),
         ],
       ),
     );
@@ -485,7 +495,10 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
           Center(
             child: InkWell(
               borderRadius: BorderRadius.circular(18),
-              onTap: () => setState(() => _showOnlyEnabled = !_showOnlyEnabled),
+              onTap: () {
+                setState(() => _showOnlyEnabled = !_showOnlyEnabled);
+                _syncSearch(force: true);
+              },
               child: Container(
                 height: 32,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -584,7 +597,7 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
   Widget _buildItem(
     AppLocalizations l,
     bool dark,
-    _Row row,
+    AltSearchRow row,
   ) {
     final hit = row.hit;
     final total = hit.totalChapters;
@@ -707,7 +720,7 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
     );
   }
 
-  void _showMigrationDialog(AppLocalizations l, _Row row) {
+  void _showMigrationDialog(AppLocalizations l, AltSearchRow row) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final textColor = dark ? Colors.white : _titleLight;
     final primary = const Color(0xFF7C4DFF);
@@ -777,7 +790,7 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
     });
   }
 
-  Future<void> _migrate(_Row row, AppLocalizations l) async {
+  Future<void> _migrate(AltSearchRow row, AppLocalizations l) async {
     final nav = Navigator.of(context, rootNavigator: true);
     showDialog<void>(
       context: context,
@@ -906,9 +919,10 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
                         children: [
                           CheckboxListTile(
                             value: _selectedSources.isEmpty,
-                            onChanged: (v) => setSheet(
-                              () => _selectedSources.clear(),
-                            ),
+                            onChanged: (v) => setSheet(() {
+                              _selectedSources.clear();
+                              _syncSearch(force: true);
+                            }),
                             title: Text(
                               l.altAllSources,
                               style: TextStyle(
@@ -935,6 +949,7 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
                                     _selectedSources.remove(id);
                                   }
                                 });
+                                _syncSearch(force: true);
                               },
                               title: Text(
                                 row['name'] as String,
