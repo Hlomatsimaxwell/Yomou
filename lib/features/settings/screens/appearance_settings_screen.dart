@@ -50,6 +50,7 @@ class AppearanceSettingsScreen extends ConsumerWidget {
                 // Room for the 116px mini-UI card plus its label.
                 height: 148,
                 child: ListView(
+                  key: const ValueKey('colorSchemeCarousel'),
                   scrollDirection: Axis.horizontal,
                   physics: const BouncingScrollPhysics(),
                   // 12 rather than 8: the list this sits in already contributes 8,

@@ -51,9 +51,7 @@ void main() {
     await tester.pumpWidget(host());
     await tester.pumpAndSettle();
 
-    final carousel = find.byWidgetPredicate(
-      (w) => w is ListView && w.scrollDirection == Axis.horizontal,
-    );
+    final carousel = find.byKey(const ValueKey('colorSchemeCarousel'));
     expect(carousel, findsOneWidget);
 
     // Walk the carousel collecting the preset names it builds, rather than

@@ -211,9 +211,7 @@ void main() {
     // space: the carousel adds none of its own above them.
     final (headerBox, headerText) = header(tester, 'Color Scheme');
     final carousel = tester.getRect(
-      find.byWidgetPredicate(
-        (w) => w is ListView && w.scrollDirection == Axis.horizontal,
-      ),
+      find.byKey(const ValueKey('colorSchemeCarousel')),
     );
     expect(headerText.bottom + 16, carousel.top);
     expect(carousel.top, headerBox.bottom);
