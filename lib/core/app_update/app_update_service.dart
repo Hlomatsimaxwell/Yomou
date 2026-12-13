@@ -205,6 +205,12 @@ class AppUpdateService {
     return 'universal';
   }
 
+  /// Whether [installed] is the same as or newer than [downloaded], meaning
+  /// the downloaded update has already been applied on this device.
+  static bool isInstalledAtLeast(String downloaded, String installed) {
+    return !_isNewer(downloaded, installed);
+  }
+
   static bool _isNewer(String candidate, String current) {
     final c = _segments(candidate);
     final o = _segments(current);
@@ -303,7 +309,7 @@ class AppUpdateDownloadController extends StateNotifier<AppUpdateDownloadState> 
       final info = await PackageInfo.fromPlatform();
       // True when the installed version is the same as (or newer than) the
       // downloaded one, i.e. the update has already been installed.
-      return !AppUpdateService._isNewer(downloadedVersion, info.version);
+      return AppUpdateService.isInstalledAtLeast(downloadedVersion, info.version);
     } catch (_) {
       return false;
     }
