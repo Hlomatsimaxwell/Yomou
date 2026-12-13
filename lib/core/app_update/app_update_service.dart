@@ -278,6 +278,13 @@ class AppUpdateDownloadController extends StateNotifier<AppUpdateDownloadState> 
     final apkUrl = saved?['apkUrl']?.toString();
     final assetName = saved?['assetName']?.toString();
     if (id is! int || version == null || apkUrl == null) return;
+    // The update may have already been installed before this controller was
+    // created (e.g. the app was closed during the install prompt). Drop the
+    // stale download state so the update badge doesn't linger.
+    if (await _isInstalledAtLeast(version)) {
+      await _UpdatePrefs.clear();
+      return;
+    }
     state = state.copyWith(
       status: AppUpdateDownloadStatus.downloading,
       progress: -1,
@@ -289,6 +296,17 @@ class AppUpdateDownloadController extends StateNotifier<AppUpdateDownloadState> 
     );
     await _refresh();
     _startPolling();
+  }
+
+  Future<bool> _isInstalledAtLeast(String downloadedVersion) async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      // True when the installed version is the same as (or newer than) the
+      // downloaded one, i.e. the update has already been installed.
+      return !AppUpdateService._isNewer(downloadedVersion, info.version);
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> start(AppUpdateInfo info) async {
