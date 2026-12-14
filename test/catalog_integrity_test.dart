@@ -18,6 +18,7 @@ import 'package:yomou/data/sources/catalog/foolslide_catalog.g.dart'
     as foolslide;
 import 'package:yomou/data/sources/catalog/iken_catalog.g.dart' as iken;
 import 'package:yomou/data/sources/catalog/initmanga_catalog.g.dart' as initmanga;
+import 'package:yomou/data/sources/catalog/wpcomics_catalog.g.dart' as wpcomics;
 
 /// Guards the hand-off between the generated catalogs and the runtime registry.
 ///
@@ -41,6 +42,7 @@ void main() {
     'foolslide': foolslide.catalogFoolslideConfigs,
     'iken': iken.catalogIkenConfigs,
     'initmanga': initmanga.catalogInitmangaConfigs,
+    'wpcomics': wpcomics.catalogWpcomicsConfigs,
   };
 
   test('generated catalogs are non-empty with unique ids and names', () {
@@ -138,6 +140,10 @@ void main() {
       expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
     }
     for (final row in initmanga.catalogInitmangaSourceRows) {
+      expect(row['isEnabled'], true, reason: row['name'] as String);
+      expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
+    }
+    for (final row in wpcomics.catalogWpcomicsSourceRows) {
       expect(row['isEnabled'], true, reason: row['name'] as String);
       expect(row['siteUrl'], isNotEmpty, reason: row['name'] as String);
     }
@@ -364,5 +370,57 @@ void main() {
     expect(byName['Manga Drama']!.langCode, 'en');
     expect(byName['Koreli Manga']!.langCode, 'tr');
     expect(initmanga.catalogInitmangaById['3174596843279946873']!.name, 'Manga Drama');
+  });
+
+  test('wpcomics catalog keeps its seven sites and per-site overrides', () {
+    expect(wpcomics.catalogWpcomicsConfigs.length, 7);
+    final byName = wpcomics.catalogWpcomicsByName;
+
+    // The engine still names raw18.pink; the generated row points at the live
+    // host so the source does not open a migration banner.
+    final raw = byName['Raw18']!;
+    expect(raw.baseUrl, 'https://raw18.moe');
+    expect(raw.id, '2238636513447052332');
+    expect(raw.isNsfw, isTrue);
+    expect(raw.searchPath, 'search/manga');
+    expect(raw.searchGenreParam, 'genre');
+
+    final xoxo = byName['XOXO Comics']!;
+    expect(xoxo.popularPath, 'hot-comic');
+    expect(xoxo.latestPath, 'comic-update');
+    expect(xoxo.chapterPageSuffix, '/all');
+    expect(xoxo.genreUsesSearchPath, isFalse);
+    expect(
+      xoxo.searchUrl('', page: 2, genre: 'action-comic'),
+      'https://xoxocomic.com/action-comic?page=2',
+    );
+
+    final co = byName['NetTruyenCO (unoriginal)']!;
+    expect(co.chapterApi, isTrue);
+    expect(co.chapterApiComicId, isTrue);
+    expect(co.chapterApiSlugStripId, isTrue);
+    expect(
+      co.chapterApiPath('truyen-tranh/foo-12155', 'chapter-4', '9'),
+      'truyen-tranh/foo/chapter-4/9',
+    );
+
+    final x = byName['NetTruyenX (unoriginal)']!;
+    expect(x.chapterApi, isTrue);
+    expect(x.chapterApiComicId, isFalse);
+    expect(
+      x.chapterApiPath('truyen-tranh/foo', 'chapter-4', '9'),
+      'truyen-tranh/foo/chapter-4',
+    );
+
+    expect(byName['DocTruyen3Q']!.detailStyle, 'manga');
+    expect(
+      byName['DocTruyen3Q']!.chapterDateSelector,
+      '.chapters + div',
+    );
+    expect(
+      byName['Top Truyen']!.pageListSelector,
+      'div[id^=page_].page-chapter img',
+    );
+    expect(byName['NhatTruyen']!.langCode, 'vi');
   });
 }

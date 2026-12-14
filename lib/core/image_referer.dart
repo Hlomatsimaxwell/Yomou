@@ -64,6 +64,17 @@ class ImageReferer {
     'cdn-m.efsanelerden.men': 'https://mangakulesi.com/',
     'cdn-t.efsanelerden.men': 'https://tenshimanga.com/',
     'cdn-e.efsanelerden.men': 'https://eskimangalar.com/',
+    // WPComics family: the Vietnamese sites put covers and scans on rotating
+    // CDN hosts that answer 403 to a bare request. Each accepts the root of
+    // the site whose markup serves it.
+    'beercloudy.com': 'https://nhattruyenqq.com/',
+    'cloud-zzz.com': 'https://nettruyenar.com/',
+    'kptackpte.com': 'https://nettruyenx.net/',
+    'ccnnts.com': 'https://nettruyenx.net/',
+    // Raw18's covers and chapter pages live on these siblings; the live site
+    // root is the referer that keeps the reader images answering 200.
+    'iphotomg.com': 'https://raw18.moe/',
+    'mangarawad.online': 'https://raw18.moe/',
   };
 
   /// Path prefix -> the referer that host expects, for sources whose image host

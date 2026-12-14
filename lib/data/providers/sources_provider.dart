@@ -48,6 +48,7 @@ import '../sources/iken_source.dart';
 import '../sources/initmanga_source.dart';
 import '../sources/masonry_source.dart';
 import '../sources/uzaymanga_source.dart';
+import '../sources/wpcomics_source.dart';
 import '../models/madara_site_config.dart';
 import '../sources/catalog/madara_catalog.g.dart';
 import '../sources/catalog/manga_themesia_catalog.g.dart';
@@ -64,6 +65,7 @@ import '../sources/catalog/iken_catalog.g.dart';
 import '../sources/catalog/initmanga_catalog.g.dart';
 import '../sources/catalog/masonry_catalog.g.dart';
 import '../sources/catalog/uzaymanga_catalog.g.dart';
+import '../sources/catalog/wpcomics_catalog.g.dart';
 
 // 1. THE SOURCE REGISTRY
 //
@@ -238,6 +240,11 @@ MangaSource getSourceByName(String name) {
   final uzaymangaConfig = catalogUzaymangaByName[name];
   if (uzaymangaConfig != null) {
     return _shared(uzaymangaConfig.id, () => UzayMangaSource(uzaymangaConfig));
+  }
+
+  final wpcomicsConfig = catalogWpcomicsByName[name];
+  if (wpcomicsConfig != null) {
+    return _shared(wpcomicsConfig.id, () => WpcomicsSource(wpcomicsConfig));
   }
   switch (name) {
     case 'MangaDex': // <--- 2. ADD THIS CASE
@@ -432,6 +439,11 @@ MangaSource? getSourceBySourceId(String sourceId) {
   final uzaymangaConfig = catalogUzaymangaById[sourceId];
   if (uzaymangaConfig != null) {
     return _shared(uzaymangaConfig.id, () => UzayMangaSource(uzaymangaConfig));
+  }
+
+  final wpcomicsConfig = catalogWpcomicsById[sourceId];
+  if (wpcomicsConfig != null) {
+    return _shared(wpcomicsConfig.id, () => WpcomicsSource(wpcomicsConfig));
   }
   if (sourceId.startsWith('mangaball-')) {
     // The map is keyed by code and holds the language name, so the code is
@@ -949,6 +961,7 @@ class SourcesNotifier extends StateNotifier<List<Map<String, dynamic>>> {
     ...catalogInitmangaSourceRows,
     ...catalogMasonrySourceRows,
     ...catalogUzaymangaSourceRows,
+    ...catalogWpcomicsSourceRows,
   ];
 
   Future<void> _loadFromPrefs() async {
