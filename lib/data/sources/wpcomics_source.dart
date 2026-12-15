@@ -74,6 +74,7 @@ class WpcomicsSource extends DioSource implements MangaSource {
   /// the app. Only when the browser also reports a challenge does it reach the
   /// caller, so the user gets the usual solve prompt instead of an empty list.
   Future<String> _fetchPage(String url, {String? expected}) async {
+    var sawChallenge = false;
     try {
       final body = await grabText(url);
       if (body.isNotEmpty && (expected == null || body.contains(expected))) {
@@ -81,7 +82,9 @@ class WpcomicsSource extends DioSource implements MangaSource {
       }
       if (body.isNotEmpty && expected == null) return body;
     } on CaptchaRequiredException {
-      // Continue with the browser.
+      // The direct request hit a challenge; the WebView below may already have
+      // a solved session (cookies are shared) and can render the real page.
+      sawChallenge = true;
     } catch (_) {
       // Continue with the browser.
     }
@@ -98,9 +101,22 @@ class WpcomicsSource extends DioSource implements MangaSource {
         return rendered;
       }
       if (rendered.isNotEmpty && expected == null) return rendered;
+      // A challenge page can slip past render()'s detector (different markup in
+      // the WebView than the raw HTTP body). Surface it so the UI can prompt
+      // for a solve instead of silently returning empty content.
+      if (sawChallenge || isCloudflareChallenge(status: 0, body: rendered)) {
+        throw CaptchaRequiredException(sourceId: id, challengeUrl: url);
+      }
     } on CaptchaRequiredException {
       rethrow;
-    } catch (_) {}
+    } catch (_) {
+      if (sawChallenge) {
+        throw CaptchaRequiredException(sourceId: id, challengeUrl: url);
+      }
+    }
+    if (sawChallenge) {
+      throw CaptchaRequiredException(sourceId: id, challengeUrl: url);
+    }
     return '';
   }
 
