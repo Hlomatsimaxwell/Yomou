@@ -551,7 +551,27 @@ class WebViewFetcher {
         // rendering. A page that is still empty is not finished, though: these
         // sites paint their body from a script, so an early pair of identical
         // reads would hand back a blank document.
-        if (stable >= 2 && complete && html.length > 1500) return html;
+        //
+        // When an expected marker was requested but not found, keep waiting a
+        // bit: the page may be stable/complete while JS is still injecting the
+        // expected content (e.g. chapter image loaders). Nudge lazy loaders by
+        // scrolling the hidden view (it sits off-screen, so intersection
+        // observers may never fire otherwise). Bound this grace period so a
+        // missing marker cannot starve the WebView queue for the full cap.
+        if (stable >= 2 && complete && html.length > 1500) {
+          if (expected == null) return html;
+          try {
+            await controller.evaluateJavascript(
+              source: 'window.scrollBy(0, document.body.scrollHeight||2000);'
+                  'window.scrollTo(0,0);',
+            );
+          } catch (_) {}
+          // Give JS/image injection a short grace window, then return the best
+          // DOM we have so callers can fall back instead of blocking forever.
+          if (DateTime.now().isAfter(deadline.subtract(const Duration(seconds: 18)))) {
+            return html;
+          }
+        }
       } else {
         stable = 0;
         last = html;

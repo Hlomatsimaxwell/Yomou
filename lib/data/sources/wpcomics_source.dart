@@ -703,9 +703,8 @@ class WpcomicsSource extends DioSource implements MangaSource {
       );
       if (_looksLikeJson(body)) return body;
     } on CaptchaRequiredException {
-      // The browser session itself needs solving; the details page would hit
-      // the same interstitial, so surface the prompt instead of retrying.
-      rethrow;
+      // API call hit a challenge but the chapter list can still be parsed from
+      // the details page directly.
     } catch (_) {
       // Fall back to the details page chapter list.
     }
@@ -857,26 +856,97 @@ class WpcomicsSource extends DioSource implements MangaSource {
     final chapterUrl = config.chapterUrl(chapterId);
     final suffix = config.chapterPageSuffix.trim();
     final url = suffix.isEmpty ? chapterUrl : '$chapterUrl$suffix';
-    var body = await _fetchPage(url, expected: 'page-chapter');
-    if (body.isEmpty && suffix.isNotEmpty) {
-      body = await _fetchPage(chapterUrl, expected: 'page-chapter');
+    // "page-chapter" can match an empty JS placeholder shell before images are
+    // injected (e.g. NetTruyenX chapterloader). Wait for an image attribute too.
+    final expected = _pageExpectedMarker();
+    var body = await _fetchPage(url, expected: expected);
+    var pages = parsePageUrls(body);
+    if (pages.isEmpty && suffix.isNotEmpty) {
+      body = await _fetchPage(chapterUrl, expected: expected);
+      pages = parsePageUrls(body);
     }
-    return parsePageUrls(body);
+    if (pages.isEmpty && body.contains('page-chapter')) {
+      // The shell loaded but images were not injected yet; give the WebView one
+      // more chance to settle with the image marker present.
+      try {
+        final rendered = await WebViewFetcher.instance.render(
+          suffix.isEmpty ? chapterUrl : url,
+          sourceId: id,
+          expected: expected,
+          timeout: const Duration(seconds: 30),
+          priority: true,
+        );
+        final retry = parsePageUrls(rendered);
+        if (retry.isNotEmpty) return retry;
+      } catch (_) {}
+    }
+    return pages;
+  }
+
+  /// A string that appears only when reader images are present, so WebView
+  /// settle doesn't return the empty page-chapter shell before JS injects them.
+  String _pageExpectedMarker() {
+    final attrs = config.pageImageAttrs;
+    for (final attr in attrs) {
+      if (attr != 'src') return '$attr=';
+    }
+    // src-only pages (e.g. TopTruyen): wait for an img tag inside a chapter
+    // container marker that is unlikely to appear before images exist.
+    return '<img';
   }
 
   /// Extracts reader image URLs from a chapter page.
   List<String> parsePageUrls(String body) {
     if (body.isEmpty) return <String>[];
     final document = parser.parse(body);
-    final images = document.querySelectorAll(config.pageListSelector);
     final out = <String>[];
     final seen = <String>{};
-    for (final image in images) {
-      final url = _imgUrl(image, attrs: config.pageImageAttrs);
-      if (url.isEmpty) continue;
+
+    void addUrl(String raw) {
+      final url = _normalizeImageUrl(raw.trim());
+      if (url.isEmpty || url.startsWith('data:') || _isPlaceholderImage(url)) {
+        return;
+      }
       final absolute = config.absoluteUrl(url);
-      if (absolute.isEmpty) continue;
+      if (absolute.isEmpty) return;
       if (seen.add(absolute)) out.add(absolute);
+    }
+
+    final images = document.querySelectorAll(config.pageListSelector);
+    for (final image in images) {
+      addUrl(_imgUrl(image, attrs: [...config.pageImageAttrs, 'data-sv1', 'data-sv2']));
+    }
+    if (out.isNotEmpty) return out;
+
+    final fallbackImages = document.querySelectorAll(
+      '.page-chapter img, .reading-detail img, #chapter-c img, .chapter-content img, img[data-sv1], img[data-sv2]',
+    );
+    for (final image in fallbackImages) {
+      addUrl(_imgUrl(image, attrs: [
+        ...config.pageImageAttrs,
+        'data-sv1',
+        'data-sv2',
+        'data-cdn',
+        'data-src',
+        'data-original',
+        'src',
+      ]));
+    }
+    if (out.isNotEmpty) return out;
+
+    final attrMatches = RegExp(
+      "(?:data-src|data-original|data-sv1|data-sv2|data-cdn)=[\"']([^\"']+)[\"']",
+      caseSensitive: false,
+    ).allMatches(body);
+    for (final m in attrMatches) {
+      final value = m.group(1) ?? '';
+      if (value.contains('logo') || value.contains('favicon')) continue;
+      if (!RegExp(r'\.(?:jpe?g|png|webp|gif|avif)(?:[?#].*)?$', caseSensitive: false).hasMatch(value) &&
+          !value.contains('/chapter') &&
+          !value.contains('/truyen')) {
+        continue;
+      }
+      addUrl(value);
     }
     return out;
   }
@@ -893,9 +963,26 @@ class WpcomicsSource extends DioSource implements MangaSource {
       if (value.isEmpty) continue;
       if (value.startsWith('data:')) continue;
       if (_isPlaceholderImage(value)) continue;
-      return value;
+      return _normalizeImageUrl(value);
     }
     return '';
+  }
+
+  /// Rewrites dead WPComics CDN hosts to a working cloud-zzz mirror.
+  /// NetTruyenX markup still references static*.kptackpte.com / *.ccnnts.com,
+  /// which no longer resolve; the same paths are served by cloud-zzz CDN.
+  static String _normalizeImageUrl(String url) {
+    final u = url.trim();
+    if (u.isEmpty) return u;
+    return u
+        .replaceFirst(
+          RegExp(r'^https?://(?:static\d+\.)?kptackpte\.com/', caseSensitive: false),
+          'https://cdn4.cloud-zzz.com/',
+        )
+        .replaceFirst(
+          RegExp(r'^https?://(?:static\d+\.)?ccnnts\.com/', caseSensitive: false),
+          'https://cdn4.cloud-zzz.com/',
+        );
   }
 
   static bool _isPlaceholderImage(String url) {
