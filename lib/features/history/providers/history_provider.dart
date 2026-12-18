@@ -34,6 +34,8 @@ List<Map<String, dynamic>> mapHistoryRows(
       'hasDownloadedChapters': downloadedMangaIds.contains(row['mangaId']),
       'isFavorite': (row['isFavorite'] as int? ?? 0) == 1,
       'tags': row['tags'] ?? '[]',
+      'status': (row['status'] as String? ?? '').toLowerCase(),
+      'author': row['author'] ?? '',
     };
   }).toList();
 }

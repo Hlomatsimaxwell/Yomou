@@ -5,6 +5,63 @@ import 'package:yomou/data/models/manga.dart';
 import 'package:yomou/data/models/manga_source.dart';
 import 'package:yomou/data/providers/sources_provider.dart';
 
+enum SourceContentType { all, manga, manhwa, manhua, novels }
+
+extension SourceContentTypeLabel on SourceContentType {
+  String get label => switch (this) {
+        SourceContentType.all => 'All',
+        SourceContentType.manga => 'Manga',
+        SourceContentType.manhwa => 'Manhwa',
+        SourceContentType.manhua => 'Manhua',
+        SourceContentType.novels => 'Novels',
+      };
+}
+
+final globalSearchContentTypeProvider =
+    StateProvider<SourceContentType>((ref) => SourceContentType.all);
+
+SourceContentType classifySourceContentType(Map<String, dynamic> row) {
+  final lang = (row['language'] as String? ?? '').toLowerCase();
+  final name = (row['name'] as String? ?? '').toLowerCase();
+  final hasManga = lang.contains('manga');
+  final hasManhwa = lang.contains('manhwa');
+  final hasManhua = lang.contains('manhua');
+  final hasNovel = lang.contains('novel') || lang.contains('book') || name.contains('novel');
+  final kinds = [hasManga, hasManhwa, hasManhua, hasNovel].where((e) => e).length;
+  if (hasNovel && !hasManga && !hasManhwa && !hasManhua) return SourceContentType.novels;
+  if (kinds > 1 || kinds == 0) return SourceContentType.all;
+  if (hasManhwa) return SourceContentType.manhwa;
+  if (hasManhua) return SourceContentType.manhua;
+  if (hasManga) return SourceContentType.manga;
+  return SourceContentType.all;
+}
+
+bool sourceRowMatchesContentType(Map<String, dynamic> row, SourceContentType type) {
+  if (type == SourceContentType.all) return true;
+  final lang = (row['language'] as String? ?? '').toLowerCase();
+  final name = (row['name'] as String? ?? '').toLowerCase();
+  return switch (type) {
+    SourceContentType.all => true,
+    SourceContentType.manga => lang.contains('manga'),
+    SourceContentType.manhwa => lang.contains('manhwa'),
+    SourceContentType.manhua => lang.contains('manhua'),
+    SourceContentType.novels => lang.contains('novel') || lang.contains('book') || name.contains('novel'),
+  };
+}
+
+bool sourceMatchesContentType(MangaSource source, SourceContentType type) {
+  if (type == SourceContentType.all) return true;
+  // Best-effort from source name/id; row metadata is richer but not always available here.
+  final hay = '${source.name} ${source.id}'.toLowerCase();
+  return switch (type) {
+    SourceContentType.all => true,
+    SourceContentType.manga => !hay.contains('novel'), // fallback permissive
+    SourceContentType.manhwa => hay.contains('manhwa'),
+    SourceContentType.manhua => hay.contains('manhua'),
+    SourceContentType.novels => hay.contains('novel'),
+  };
+}
+
 /// Searches manga by query text against the active source.
 ///
 /// If the query exactly matches a known genre/theme tag, it searches by tag
@@ -102,13 +159,15 @@ final globalSearchProvider =
       final trimmed = query.trim();
       if (trimmed.isEmpty) return [];
 
+      final contentType = ref.watch(globalSearchContentTypeProvider);
       // Resolve enabled sources (dedupe by id), bounded per variant family so
       // 42 MangaBall languages don't queue the single WebView behind a search
       // (each variant's per-source timeout starts before its queue turn, so
       // most would time out empty anyway - see [boundVariantFamilies]).
-      final sources = boundVariantFamilies(
-        resolveActiveSources(ref.watch(visibleSourceRowsProvider)),
-      );
+      final rows = ref.watch(visibleSourceRowsProvider)
+          .where((r) => sourceRowMatchesContentType(r, contentType))
+          .toList();
+      final sources = boundVariantFamilies(resolveActiveSources(rows));
 
       // Title search: the common path, started immediately.
       final titleFuture = _searchAllSources(

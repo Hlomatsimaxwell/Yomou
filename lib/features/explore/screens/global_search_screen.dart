@@ -199,6 +199,38 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 12),
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  for (final type in SourceContentType.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        selected: ref.watch(globalSearchContentTypeProvider) == type,
+                        label: Text(type.label),
+                        onSelected: (_) {
+                          ref.read(globalSearchContentTypeProvider.notifier).state = type;
+                          final q = _searchController.text.trim();
+                          if (q.isNotEmpty) _addQueryToHistoryAndSearch(q);
+                        },
+                        selectedColor: dark ? Colors.white : Theme.of(context).colorScheme.primary,
+                        labelStyle: TextStyle(
+                          color: ref.watch(globalSearchContentTypeProvider) == type
+                              ? (dark ? Colors.black : Colors.white)
+                              : (dark ? Colors.white70 : const Color(0xFF49454F)),
+                        ),
+                        side: BorderSide(color: dark ? Colors.white24 : Colors.black12),
+                        backgroundColor: Colors.transparent,
+                        showCheckmark: false,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
             _currentQuery.isEmpty
                 ? _buildInitialView()
                 : _buildTypingSuggestionsView(),

@@ -15,6 +15,7 @@ import 'package:yomou/core/widgets/search_bar.dart';
 import 'package:yomou/core/widgets/yomou_chip.dart';
 import 'package:yomou/data/models/manga.dart';
 import 'package:yomou/features/explore/screens/global_search_screen.dart';
+import 'package:yomou/features/explore/providers/search_provider.dart';
 import 'package:yomou/features/explore/widgets/featured_carousel.dart';
 import 'package:yomou/features/library/screens/bookmarks_screen.dart';
 import 'package:yomou/features/library/screens/downloads_screen.dart';
@@ -44,6 +45,7 @@ class ExploreScreen extends ConsumerStatefulWidget {
 
 class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   bool _loadingRandom = false;
+  SourceContentType _sourceType = SourceContentType.all;
 
   final Set<String> _selectedSourceNames = {};
   bool get _isSelecting => _selectedSourceNames.isNotEmpty;
@@ -125,11 +127,6 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   }
 
   void _pinSelected({required bool pin}) {
-    for (final name in _selectedSourceNames) {
-      final currentlyPinned = _allSelectedPinned; // not per-item; use togglePin conditionally
-      // togglePin flips; only call if needed
-    }
-    // Use togglePin for each: it flips, so ensure desired state
     for (final name in _selectedSourceNames) {
       final sources = ref.read(sortedSourceRowsProvider);
       final row = sources.firstWhere(
@@ -261,7 +258,10 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   Widget build(BuildContext context) {
     final sources = ref.watch(sortedSourceRowsProvider);
     final showInGrid = ref.watch(showSourcesInGridProvider);
-    final enabledSources = sources.where(isSourceEnabled).toList();
+    final enabledSources = sources
+        .where(isSourceEnabled)
+        .where((s) => sourceRowMatchesContentType(s, _sourceType))
+        .toList();
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -283,6 +283,8 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               const SliverToBoxAdapter(child: SizedBox(height: 16)),
+              SliverToBoxAdapter(child: _buildSourceTypeChips()),
+              const SliverToBoxAdapter(child: SizedBox(height: 12)),
               SliverToBoxAdapter(child: _buildQuickButtonsGrid()),
               const SliverToBoxAdapter(child: SizedBox(height: 20)),
               const SliverToBoxAdapter(child: FeaturedCarousel()),
@@ -387,6 +389,36 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
     );
   }
 
+
+  Widget _buildSourceTypeChips() {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          for (final type in SourceContentType.values)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                selected: _sourceType == type,
+                label: Text(type.label),
+                onSelected: (_) => setState(() => _sourceType = type),
+                selectedColor: dark ? Colors.white : Theme.of(context).colorScheme.primary,
+                labelStyle: TextStyle(
+                  color: _sourceType == type
+                      ? (dark ? Colors.black : Colors.white)
+                      : (dark ? Colors.white70 : const Color(0xFF49454F)),
+                ),
+                side: BorderSide(color: dark ? Colors.white24 : Colors.black12),
+                backgroundColor: Colors.transparent,
+                showCheckmark: false,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
   Widget _buildQuickButtonsGrid() {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final pillColor = dark ? amoled(context, 0xFF2C2C2E) : const Color(0xFFF8F9FA);

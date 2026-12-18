@@ -214,6 +214,8 @@ class HistoryScreen extends ConsumerStatefulWidget {
 
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   int _selectedFilter = -1;
+  String _statusFilter = 'all';
+  String _typeFilter = 'all';
 
   /// The source a pinned-source chip has narrowed the list to, as a source id,
   /// or null when no source chip is active. Kept separate from
@@ -1401,6 +1403,27 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     if (_selectedFilter == 0) return item['hasDownloadedChapters'] == true;
     if (_selectedFilter == 1) return ((item['newChapters'] as int?) ?? 0) > 0;
     if (_selectedFilter == 2) return (item['progress'] as int) >= 100;
+    final status = (item['status'] as String? ?? '').toLowerCase();
+    if (_statusFilter != 'all') {
+      if (_statusFilter == 'unknown') {
+        if (status.isNotEmpty && !status.contains('unknown')) return false;
+      } else if (!status.contains(_statusFilter)) {
+        return false;
+      }
+    }
+    if (_typeFilter != 'all') {
+      final tags = (item['tags'] as String? ?? '').toLowerCase();
+      final title = (item['title'] as String? ?? '').toLowerCase();
+      final hay = '$tags $title';
+      final match = switch (_typeFilter) {
+        'manga' => hay.contains('manga'),
+        'manhwa' => hay.contains('manhwa'),
+        'manhua' => hay.contains('manhua'),
+        'novels' => hay.contains('novel') || hay.contains('light novel'),
+        _ => true,
+      };
+      if (!match) return false;
+    }
     return true;
   }
 
@@ -2009,6 +2032,18 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               onTap: () => setState(() {
                 _selectedFilter = _selectedFilter == index ? -1 : index;
               }),
+            ),
+          for (final s in const ['ongoing', 'completed', 'hiatus', 'cancelled', 'unknown'])
+            _filterChip(
+              isSelected: _statusFilter == s,
+              label: s[0].toUpperCase() + s.substring(1),
+              onTap: () => setState(() => _statusFilter = _statusFilter == s ? 'all' : s),
+            ),
+          for (final t in const ['manga', 'manhwa', 'manhua', 'novels'])
+            _filterChip(
+              isSelected: _typeFilter == t,
+              label: t[0].toUpperCase() + t.substring(1),
+              onTap: () => setState(() => _typeFilter = _typeFilter == t ? 'all' : t),
             ),
           // Pinned sources, as branded pills: the source's own icon and then its
           // name, which is the shape Kotatsu gives a source quick-filter chip.

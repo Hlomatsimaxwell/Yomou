@@ -46,6 +46,8 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
   final Set<String> _selectedMangaIds = {};
   int _selectedFilter = -1;
   String? _selectedSourceId;
+  String _statusFilter = 'all';
+  String _typeFilter = 'all';
 
   double _gridSize = kMangaGridSizeDefault;
 
@@ -79,6 +81,27 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
           .toList();
     } else if (_selectedFilter == 2) {
       result = result.where((m) => (m['progress'] as int) >= 100).toList();
+    }
+    if (_statusFilter != 'all') {
+      result = result.where((m) {
+        final status = (m['status'] as String? ?? '').toLowerCase();
+        if (_statusFilter == 'unknown') return status.isEmpty || status.contains('unknown');
+        return status.contains(_statusFilter);
+      }).toList();
+    }
+    if (_typeFilter != 'all') {
+      result = result.where((m) {
+        final tags = (m['tags'] as String? ?? '').toLowerCase();
+        final title = (m['title'] as String? ?? '').toLowerCase();
+        final hay = '$tags $title';
+        return switch (_typeFilter) {
+          'manga' => hay.contains('manga'),
+          'manhwa' => hay.contains('manhwa'),
+          'manhua' => hay.contains('manhua'),
+          'novels' => hay.contains('novel') || hay.contains('light novel'),
+          _ => true,
+        };
+      }).toList();
     }
     return result;
   }
@@ -759,6 +782,18 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
               onTap: () => setState(() {
                 _selectedFilter = _selectedFilter == index ? -1 : index;
               }),
+            ),
+          for (final s in const ['ongoing', 'completed', 'hiatus', 'cancelled', 'unknown'])
+            _filterChip(
+              isSelected: _statusFilter == s,
+              label: s[0].toUpperCase() + s.substring(1),
+              onTap: () => setState(() => _statusFilter = _statusFilter == s ? 'all' : s),
+            ),
+          for (final t in const ['manga', 'manhwa', 'manhua', 'novels'])
+            _filterChip(
+              isSelected: _typeFilter == t,
+              label: t[0].toUpperCase() + t.substring(1),
+              onTap: () => setState(() => _typeFilter = _typeFilter == t ? 'all' : t),
             ),
           for (final source in _pinnedSources)
             _filterChip(

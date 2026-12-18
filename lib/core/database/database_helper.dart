@@ -25,7 +25,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 19,
+      version: 20,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
     );
@@ -110,6 +110,10 @@ class DatabaseHelper {
     }
     if (oldVersion < 19) {
       await _createDismissedSuggestionsTable(db);
+    }
+    if (oldVersion < 20) {
+      try { await db.execute("ALTER TABLE manga ADD COLUMN status TEXT DEFAULT ''"); } catch (_) {}
+      try { await db.execute("ALTER TABLE manga ADD COLUMN author TEXT DEFAULT ''"); } catch (_) {}
     }
   }
 
@@ -248,7 +252,9 @@ class DatabaseHelper {
         originalTitle TEXT,
         originalCoverUrl TEXT,
         lastNotifiedChapters INTEGER DEFAULT 0,
-        lastSeenChapters INTEGER DEFAULT 0
+        lastSeenChapters INTEGER DEFAULT 0,
+        status TEXT DEFAULT '',
+        author TEXT DEFAULT ''
       )
     ''');
 
@@ -504,6 +510,8 @@ class DatabaseHelper {
     int lastReadPage = 0,
     int lastTrayTotalChapters = 0,
     DateTime? lastReadAt,
+    String? status,
+    String? author,
   }) async {
     if (incognitoActive) return;
     final db = await instance.database;
@@ -543,6 +551,8 @@ class DatabaseHelper {
               ? lastTrayTotalChapters
               : (row['lastTrayTotalChapters'] as int? ?? 0),
           'lastReadAt': now,
+          if (status != null && status.isNotEmpty) 'status': status,
+          if (author != null && author.isNotEmpty) 'author': author,
         },
         where: 'mangaId = ?',
         whereArgs: [mangaId],
@@ -560,6 +570,8 @@ class DatabaseHelper {
         'lastReadAt': now,
         'isFavorite': 0,
         'isReadLater': 0,
+        'status': status ?? '',
+        'author': author ?? '',
       }, conflictAlgorithm: ConflictAlgorithm.replace);
     }
   }
@@ -1209,6 +1221,8 @@ class DatabaseHelper {
     String? coverUrl,
     String? sourceId,
     int totalChapters = 0,
+    String? status,
+    String? author,
   }) async {
     await upsertMangaList([
       {
@@ -1217,6 +1231,8 @@ class DatabaseHelper {
         'coverUrl': coverUrl,
         'sourceId': sourceId,
         'totalChapters': totalChapters,
+        'status': status,
+        'author': author,
       }
     ]);
   }
@@ -1235,6 +1251,8 @@ class DatabaseHelper {
         final coverUrl = item['coverUrl']?.toString();
         final sourceId = item['sourceId']?.toString();
         final totalChapters = (item['totalChapters'] as int?) ?? 0;
+        final status = item['status']?.toString() ?? '';
+        final author = item['author']?.toString() ?? '';
 
         final existing = await txn.query(
           'manga',
@@ -1245,6 +1263,8 @@ class DatabaseHelper {
             'title',
             'originalTitle',
             'originalCoverUrl',
+            'status',
+            'author',
           ],
           where: 'mangaId = ?',
           whereArgs: [mangaId],
@@ -1268,6 +1288,8 @@ class DatabaseHelper {
               'totalChapters': totalChapters > 0
                   ? totalChapters
                   : (row['totalChapters'] as int? ?? 0),
+              if (status.isNotEmpty) 'status': status,
+              if (author.isNotEmpty) 'author': author,
             },
             where: 'mangaId = ?',
             whereArgs: [mangaId],

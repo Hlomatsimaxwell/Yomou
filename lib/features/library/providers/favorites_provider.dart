@@ -25,7 +25,8 @@ final favoritesProvider = FutureProvider<List<Manga>>((ref) async {
 final favoritesDetailProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
   ref.watch(favoritesRevisionProvider);
   ref.watch(downloadsRevisionProvider);
-  final rows = await DatabaseHelper.instance.getFavorites();
+  final db = await DatabaseHelper.instance.database;
+  final rows = await db.query('manga', where: 'isFavorite = 1', orderBy: 'lastReadAt DESC');
   final downloaded = await DatabaseHelper.instance.getMangaIdsWithDownloads();
   return rows.map((row) {
     final lastReadChapter = (row['lastReadChapter'] as num? ?? -1).toDouble();
@@ -51,6 +52,9 @@ final favoritesDetailProvider = FutureProvider<List<Map<String, dynamic>>>((ref)
       'newChapters': newChapters,
       'hasDownloadedChapters': downloaded.contains(row['mangaId']),
       'isPinned': (row['isPinned'] as int? ?? 0) == 1,
+      'status': (row['status'] as String? ?? '').toLowerCase(),
+      'tags': row['tags'] ?? '[]',
+      'author': row['author'] ?? '',
     };
   }).toList();
 });
