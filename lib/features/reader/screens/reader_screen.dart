@@ -386,12 +386,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   // actually failed rather than every page in the chapter.
   final Set<int> _failedPageIndices = {};
 
-  // Proactive preloading: keeps the last 8 network URLs we asked the cache
+  // Proactive preloading: keeps the network URLs we asked the cache
   // manager to fetch so we don't schedule duplicate downloads, and remembers
   // which page the preload window was centered on (so chapter loads and scroll
   // ticks don't spam the cache).
   final Set<String> _prefetchScheduled = {};
   int _prefetchAnchorPage = -1;
+  int _prefetchGeneration = 0;
+  DateTime _lastPrefetchTick = DateTime.fromMillisecondsSinceEpoch(0);
 
   /// Reader-wide cap on prefetch downloads in flight, shared by the
   /// nearby-page window and the next-chapter warm-up. Without it a fast scroll
@@ -3360,6 +3362,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   /// the auto-loader never advances its chapter cursor past a failed load.
   Future<bool> _loadChapter(int chapterIndex) async {
     if (_loadedChapterIndices.contains(chapterIndex)) return false;
+    _prefetchGeneration++;
 
     final chapter = widget.allChapters[chapterIndex];
     MangaSource? source;
@@ -3597,7 +3600,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     // Re-center the window only when the anchor actually moved, otherwise a
     // busy scroll ticker would re-schedule the same downloads repeatedly.
     if (current == _prefetchAnchorPage) return;
+    final now = DateTime.now();
+    if (lookahead == null &&
+        now.difference(_lastPrefetchTick) < const Duration(milliseconds: 250)) {
+      return;
+    }
+    _lastPrefetchTick = now;
     _prefetchAnchorPage = current;
+    final generation = _prefetchGeneration;
 
     final start = (current - 2).clamp(0, _pages.length - 1);
     final end = (current + ahead).clamp(0, _pages.length - 1);
@@ -3610,6 +3620,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     // switching chapters mid-flight clears _pages.
     final targets = <String>[];
     void add(int index) {
+      final local = index < _pageFiles.length ? _pageFiles[index] : null;
+      if (local != null && File(local).existsSync()) return;
       final ref = _pages[index];
       if (!ref.startsWith('http')) return;
       if (_prefetchScheduled.contains(ref)) return;
@@ -3623,7 +3635,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       add(i);
     }
     _prefetchScheduled.addAll(targets);
-    await _downloadPages(targets, profile.prefetchConcurrency);
+    await _downloadPages(targets, profile.prefetchConcurrency, generation);
   }
 
   /// Downloads [urls] into the image cache with at most [concurrency] requests
@@ -3634,20 +3646,26 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   /// per page, so a cold chapter only started feeling warm seconds later;
   /// awaiting them all at once would instead compete with the page the reader
   /// is actually looking at.
-  Future<void> _downloadPages(List<String> urls, int concurrency) async {
+  Future<void> _downloadPages(
+    List<String> urls,
+    int concurrency, [
+    int? generation,
+  ]) async {
     if (urls.isEmpty) return;
     final limit = concurrency < 1 ? 1 : concurrency;
     var next = 0;
     Future<void> worker() async {
       while (next < urls.length) {
+        if (generation != null && generation != _prefetchGeneration) return;
         final url = urls[next++];
         try {
-          await _prefetchSlots.run(
-            () => AppImageCache.instance.manager.getSingleFile(
+          await _prefetchSlots.run(() async {
+            if (generation != null && generation != _prefetchGeneration) return;
+            await AppImageCache.instance.manager.getSingleFile(
               url,
               headers: _activeRequestHeaders,
-            ),
-          );
+            );
+          });
         } catch (_) {
           // Let a later tick retry a transient failure instead of writing the
           // URL off for the rest of the chapter. The image widget surfaces
@@ -3724,6 +3742,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       await _downloadPages(
         targets,
         MemoryProfile.forReduceMemory(_reduceMemory).prefetchConcurrency,
+        _prefetchGeneration,
       );
     } catch (e) {
       debugPrint('Error pre-caching chapter ${chapterIndex + 1}: $e');

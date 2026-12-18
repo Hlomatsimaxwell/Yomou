@@ -117,27 +117,18 @@ class SafeNetworkImage extends StatefulWidget {
 
 class _SafeNetworkImageState extends State<SafeNetworkImage> {
   bool _fallback = false;
-  bool _preflightDone = false;
   Future<Uint8List?>? _decoded;
   bool _sizeReported = false;
 
   String get _cacheKey => TranscodeCache.networkKey(widget.imageUrl);
 
   @override
-  void initState() {
-    super.initState();
-    _preflight();
-  }
-
-  @override
   void didUpdateWidget(covariant SafeNetworkImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.imageUrl != widget.imageUrl) {
       _fallback = false;
-      _preflightDone = false;
       _decoded = null;
       _sizeReported = false;
-      _preflight();
     }
   }
 
@@ -177,28 +168,6 @@ class _SafeNetworkImageState extends State<SafeNetworkImage> {
     callback(size.$1, size.$2);
   }
 
-  /// Looks for a transcode stored by an earlier session before the first
-  /// frame. When one exists the image goes straight to it: without this every
-  /// visit paid the failed engine decode, flashed the error box, and then ran
-  /// the same pure-Dart transcode again.
-  Future<void> _preflight() async {
-    final url = widget.imageUrl;
-    if (url.trim().isEmpty ||
-        MfScramble.offsetFromUrl(url) != null ||
-        GigaScramble.isScrambledUrl(url)) {
-      _preflightDone = true;
-      return;
-    }
-    final cached = await TranscodeCache.instance.read(_cacheKey);
-    if (!mounted) return;
-    setState(() {
-      _preflightDone = true;
-      if (cached != null) {
-        _fallback = true;
-        _decoded = Future.value(cached);
-      }
-    });
-  }
 
   void _startFallback() {
     if (_fallback) return;
@@ -387,15 +356,6 @@ class _SafeNetworkImageState extends State<SafeNetworkImage> {
     }
     if (GigaScramble.isScrambledUrl(widget.imageUrl)) {
       return _buildGigaScrambled();
-    }
-    if (!_preflightDone) {
-      // At most one frame, while the transcode cache is checked. Showing the
-      // placeholder instead of CachedNetworkImage here is what spares a URL
-      // that is already known to need transcoding the doomed decode.
-      return _sized(
-        widget.placeholder?.call(context, widget.imageUrl) ??
-            const _CoverFallback(),
-      );
     }
     if (!_fallback) {
       return CachedNetworkImage(
