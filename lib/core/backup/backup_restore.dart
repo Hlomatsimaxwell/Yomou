@@ -260,14 +260,29 @@ class BackupRestore {
     final db = dbOverride ?? DatabaseHelper.instance;
 
     for (final m in [...parsed.mangas, ...parsed.recoveredMangas]) {
-      await db.saveMangaProgress(
+      // Write identity first so favorites/history rows exist even when there is
+      // no chapter-number progress (Kotatsu history has timestamps/page but no
+      // chapter number mapping).
+      await db.upsertManga(
         mangaId: m.mangaId,
         title: m.title,
         coverUrl: m.coverUrl,
         sourceId: m.sourceId,
-        lastReadChapter: m.lastReadChapter,
-        lastReadAt: m.lastReadAt,
+        totalChapters: m.totalChapters,
       );
+      if (m.lastReadChapter >= 0 || m.lastReadAt != null) {
+        await db.saveMangaProgress(
+          mangaId: m.mangaId,
+          title: m.title,
+          coverUrl: m.coverUrl,
+          sourceId: m.sourceId,
+          totalChapters: m.totalChapters,
+          lastReadChapter: m.lastReadChapter,
+          lastReadPage: m.lastReadPage,
+          lastTrayTotalChapters: m.totalChapters,
+          lastReadAt: m.lastReadAt,
+        );
+      }
       await db.setFavorite(
         mangaId: m.mangaId,
         title: m.title,

@@ -695,6 +695,8 @@ class TachiyomiImportedManga {
     this.isFavorite = true,
     required this.bookmarks,
     this.readChapters = const <Map<String, dynamic>>[],
+    this.lastReadPage = 0,
+    this.totalChapters = 0,
   });
 
   final String mangaId;
@@ -709,6 +711,10 @@ class TachiyomiImportedManga {
   /// Per-chapter read records (`chapterId`/`chapterNumber`/`lastReadAt`)
   /// derived from the backup so the reader can seed its progress table.
   final List<Map<String, dynamic>> readChapters;
+
+  /// Best-effort continue point (Kotatsu stores a page/percent pointer).
+  final int lastReadPage;
+  final int totalChapters;
 }
 
 class TachiyomiImportResult {
@@ -754,6 +760,8 @@ class TachiyomiMissingManga {
     this.lastReadChapter = 0,
     this.lastReadAt,
     this.isFavorite = true,
+    this.lastReadPage = 0,
+    this.totalChapters = 0,
   });
 
   final String title;
@@ -765,6 +773,8 @@ class TachiyomiMissingManga {
   final double lastReadChapter;
   final DateTime? lastReadAt;
   final bool isFavorite;
+  final int lastReadPage;
+  final int totalChapters;
 }
 
 /// Why an entry from the backup was not imported. Rendered as l10n keys is

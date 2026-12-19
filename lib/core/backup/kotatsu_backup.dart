@@ -154,19 +154,20 @@ class KotatsuBackupCodec {
     void addMissing(
       Map<String, dynamic> manga,
       bool isFavorite,
-      DateTime? readAt,
+      Map<String, dynamic>? historyRow,
     ) {
       final title = _text(manga['title']).trim();
+      final progress = _progressFromHistory(historyRow);
       missingMangas.add(TachiyomiMissingManga(
         title: title,
         url: _text(manga['url']),
         sourceName: _text(manga['source']),
         coverUrl: _text(manga['cover_url']),
-        // Chapter numbers are not in the format; 0 keeps the entry in History
-        // when it really was read, -1 keeps a mere favourite out of it.
-        lastReadChapter: readAt != null ? 0 : -1,
-        lastReadAt: readAt,
+        lastReadChapter: progress.$1,
+        lastReadAt: _readAt(historyRow),
         isFavorite: isFavorite,
+        lastReadPage: progress.$2,
+        totalChapters: progress.$3,
       ));
     }
 
@@ -178,7 +179,7 @@ class KotatsuBackupCodec {
     ) {
       final yomouSource = _kotatsuToYomou[_text(manga['source'])];
       if (yomouSource == null) {
-        addMissing(manga, isFavorite, _readAt(historyRow));
+        addMissing(manga, isFavorite, historyRow);
         return null;
       }
       final mangaId = _mangaIdFor(
@@ -187,18 +188,19 @@ class KotatsuBackupCodec {
         _text(manga['public_url']),
       );
       if (mangaId == null) {
-        addMissing(manga, isFavorite, _readAt(historyRow));
+        addMissing(manga, isFavorite, historyRow);
         return null;
       }
       final key = '$yomouSource::$mangaId';
       if (!seenKeys.add(key)) return null;
       final title = _text(manga['title']).trim();
+      final progress = _progressFromHistory(historyRow);
       return TachiyomiImportedManga(
         mangaId: mangaId,
         title: title.isEmpty ? mangaId : title,
         coverUrl: _text(manga['cover_url']),
         sourceId: yomouSource,
-        lastReadChapter: historyRow != null ? 0 : -1,
+        lastReadChapter: progress.$1,
         lastReadAt: _readAt(historyRow),
         isFavorite: isFavorite,
         bookmarks: _bookmarksFor(
@@ -206,6 +208,8 @@ class KotatsuBackupCodec {
           bookmarksByManga,
           title.isEmpty ? mangaId : title,
         ),
+        lastReadPage: progress.$2,
+        totalChapters: progress.$3,
       );
     }
 
@@ -277,6 +281,7 @@ class KotatsuBackupCodec {
     required List<Map<String, dynamic>> favorites,
     required List<Map<String, dynamic>> readingProgress,
     required List<Map<String, dynamic>> bookmarks,
+    List<Map<String, dynamic>> history = const [],
   }) {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
 
@@ -293,6 +298,22 @@ class KotatsuBackupCodec {
       bookmarksByManga.putIfAbsent(mangaId, () => []).add(b);
     }
 
+    // Merge favorites + history rows (history includes non-favorites) so
+    // read-but-not-favorited progress is exported too.
+    final rowsById = <String, Map<String, dynamic>>{};
+    for (final row in history) {
+      final id = row['mangaId']?.toString() ?? '';
+      if (id.isNotEmpty) rowsById[id] = Map<String, dynamic>.from(row);
+    }
+    for (final row in favorites) {
+      final id = row['mangaId']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      final merged = Map<String, dynamic>.from(rowsById[id] ?? const {});
+      merged.addAll(row);
+      merged['isFavorite'] = 1;
+      rowsById[id] = merged;
+    }
+
     final favouritesJson = <Map<String, dynamic>>[];
     final historyJson = <Map<String, dynamic>>[];
     final bookmarkGroups = <Map<String, dynamic>>[];
@@ -300,11 +321,12 @@ class KotatsuBackupCodec {
     final seenManga = <String>{};
     var skipped = 0;
 
-    for (final row in favorites) {
+    for (final row in rowsById.values) {
       final mangaId = row['mangaId']?.toString() ?? '';
       final sourceId = row['sourceId']?.toString() ?? '';
+      final isFavorite = (row['isFavorite'] as num?)?.toInt() == 1 ||
+          favorites.any((f) => f['mangaId']?.toString() == mangaId);
       if (mangaId.isEmpty || !seenManga.add(mangaId)) {
-        skipped++;
         continue;
       }
       final kotatsuSource = _yomouToKotatsu[sourceId];
@@ -325,18 +347,23 @@ class KotatsuBackupCodec {
         row['coverUrl']?.toString() ?? '',
       );
 
-      favouritesJson.add({
-        'manga_id': kotatsuId,
-        'category_id': 0,
-        'sort_key': favouritesJson.length,
-        'pinned': false,
-        'created_at': _msOf(row['lastReadAt']) ?? nowMs,
-        'manga': mangaJson,
-      });
+      if (isFavorite) {
+        favouritesJson.add({
+          'manga_id': kotatsuId,
+          'category_id': 0,
+          'sort_key': favouritesJson.length,
+          'pinned': false,
+          'created_at': _msOf(row['lastReadAt']) ?? nowMs,
+          'manga': mangaJson,
+        });
+      }
 
       final lastReadAt = _msOf(row['lastReadAt']);
       final reads = progressByManga[mangaId] ?? const <Map<String, dynamic>>[];
-      final hasProgress = lastReadAt != null || reads.isNotEmpty;
+      final lastReadChapter = _doubleOf(row['lastReadChapter']);
+      final totalChapters = _intOf(row['totalChapters']);
+      final lastReadPage = _intOf(row['lastReadPage']);
+      final hasProgress = lastReadAt != null || reads.isNotEmpty || lastReadChapter >= 0;
       if (hasProgress) {
         final latest = reads.isEmpty
             ? null
@@ -344,18 +371,22 @@ class KotatsuBackupCodec {
                 _doubleOf(a['chapterNumber']) >= _doubleOf(b['chapterNumber'])
                     ? a
                     : b);
-        final chapterKey = latest == null
-            ? 'c${_doubleOf(row['lastReadChapter'])}'
-            : 'c${_doubleOf(latest['chapterNumber'])}';
+        final chapterNum = latest == null
+            ? (lastReadChapter >= 0 ? lastReadChapter : 0.0)
+            : _doubleOf(latest['chapterNumber']);
+        final chapterKey = 'c$chapterNum';
+        final percent = totalChapters > 0 && chapterNum > 0
+            ? (chapterNum / totalChapters).clamp(0.0, 1.0)
+            : (reads.isNotEmpty ? 1.0 : 0.0);
         historyJson.add({
           'manga_id': kotatsuId,
           'created_at': lastReadAt ?? nowMs,
           'updated_at': lastReadAt ?? nowMs,
           'chapter_id': _stableId('$mangaId:$chapterKey'),
-          'page': _intOf(row['lastReadPage']),
+          'page': lastReadPage,
           'scroll': 0.0,
-          'percent': reads.isNotEmpty ? 1.0 : 0.0,
-          'chapters': _intOf(row['totalChapters']),
+          'percent': percent,
+          'chapters': totalChapters,
           'manga': mangaJson,
         });
       }
@@ -650,6 +681,25 @@ class KotatsuBackupCodec {
     final ms = _kotatsuId(historyRow['updated_at']) ??
         _kotatsuId(historyRow['created_at']);
     return _msToDate(ms);
+  }
+
+  /// Best-effort progress from a Kotatsu history row.
+  /// Kotatsu doesn't store chapter numbers; it stores page/scroll/percent/chapters.
+  /// We keep the continue point as chapter ~0 (or -1 when no history) and
+  /// preserve page/total so Yomou shows a real progress hint and can reopen.
+  static (double chapter, int page, int totalChapters) _progressFromHistory(
+    Map<String, dynamic>? historyRow,
+  ) {
+    if (historyRow == null) return (-1.0, 0, 0);
+    final total = _intOf(historyRow['chapters']);
+    final percent = historyRow['percent'] is num
+        ? (historyRow['percent'] as num).toDouble().clamp(0.0, 1.0)
+        : 0.0;
+    final page = _intOf(historyRow['page']);
+    // No reliable chapter number in Kotatsu format; use 0 to mark "has history".
+    // Keep total/page so UI has meaningful state and future mapping can improve.
+    final chapter = (percent > 0 || page > 0 || total > 0) ? 0.0 : 0.0;
+    return (chapter, page, total);
   }
 
   static DateTime? _msToDate(int? ms) {

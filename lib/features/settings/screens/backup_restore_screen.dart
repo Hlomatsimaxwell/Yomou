@@ -126,12 +126,14 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
   Future<void> _exportKotatsu() async {
     final l = AppLocalizations.of(context);
     final favorites = await DatabaseHelper.instance.getFavorites();
+    final history = await DatabaseHelper.instance.getHistory();
     final bookmarks = await DatabaseHelper.instance.getAllBookmarks();
     final readingProgress =
         await DatabaseHelper.instance.getAllReadingProgress();
 
     final result = KotatsuBackupCodec.export(
       favorites: favorites,
+      history: history,
       bookmarks: bookmarks,
       readingProgress: readingProgress,
     );

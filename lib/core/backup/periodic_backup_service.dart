@@ -89,10 +89,12 @@ class PeriodicBackupService {
       }
 
       final favorites = await DatabaseHelper.instance.getFavorites();
+      final history = await DatabaseHelper.instance.getHistory();
       final bookmarks = await DatabaseHelper.instance.getAllBookmarks();
       final progress = await DatabaseHelper.instance.getAllReadingProgress();
       final export = KotatsuBackupCodec.export(
         favorites: favorites,
+        history: history,
         bookmarks: bookmarks,
         readingProgress: progress,
       );

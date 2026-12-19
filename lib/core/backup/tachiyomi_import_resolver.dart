@@ -80,6 +80,8 @@ Future<TachiyomiImportResult> resolveTachiyomiMissing(
           lastReadAt: entry.lastReadAt,
           isFavorite: entry.isFavorite,
           bookmarks: const <Map<String, dynamic>>[],
+          lastReadPage: entry.lastReadPage,
+          totalChapters: entry.totalChapters,
         ));
       } else {
         failed.add(TachiyomiSkippedManga(
@@ -254,6 +256,8 @@ Map<String, dynamic> _missingToJson(TachiyomiMissingManga entry) =>
       'lastReadChapter': entry.lastReadChapter,
       'lastReadAt': entry.lastReadAt?.toIso8601String(),
       'isFavorite': entry.isFavorite,
+      'lastReadPage': entry.lastReadPage,
+      'totalChapters': entry.totalChapters,
     };
 
 TachiyomiMissingManga _missingFromJson(Map<String, dynamic> json) =>
@@ -265,6 +269,8 @@ TachiyomiMissingManga _missingFromJson(Map<String, dynamic> json) =>
       lastReadChapter: _asDouble(json['lastReadChapter']),
       lastReadAt: DateTime.tryParse(json['lastReadAt'] as String? ?? ''),
       isFavorite: json['isFavorite'] as bool? ?? true,
+      lastReadPage: (json['lastReadPage'] as num?)?.toInt() ?? 0,
+      totalChapters: (json['totalChapters'] as num?)?.toInt() ?? 0,
     );
 
 Map<String, dynamic> _importedToJson(TachiyomiImportedManga entry) =>
@@ -276,6 +282,8 @@ Map<String, dynamic> _importedToJson(TachiyomiImportedManga entry) =>
       'lastReadChapter': entry.lastReadChapter,
       'lastReadAt': entry.lastReadAt?.toIso8601String(),
       'isFavorite': entry.isFavorite,
+      'lastReadPage': entry.lastReadPage,
+      'totalChapters': entry.totalChapters,
     };
 
 TachiyomiImportedManga _importedFromJson(Map<String, dynamic> json) =>
@@ -288,6 +296,8 @@ TachiyomiImportedManga _importedFromJson(Map<String, dynamic> json) =>
       lastReadAt: DateTime.tryParse(json['lastReadAt'] as String? ?? ''),
       isFavorite: json['isFavorite'] as bool? ?? true,
       bookmarks: const <Map<String, dynamic>>[],
+      lastReadPage: (json['lastReadPage'] as num?)?.toInt() ?? 0,
+      totalChapters: (json['totalChapters'] as num?)?.toInt() ?? 0,
     );
 
 Map<String, dynamic> _skippedToJson(TachiyomiSkippedManga entry) =>
