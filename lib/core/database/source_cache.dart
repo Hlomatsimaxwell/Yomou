@@ -5,6 +5,7 @@ import 'package:yomou/data/models/chapter.dart';
 import 'package:yomou/data/models/manga.dart';
 import 'package:yomou/data/models/manga_details.dart';
 import 'package:yomou/data/sources/captcha_gate.dart';
+import 'package:yomou/core/network/network_state.dart';
 import 'package:sqflite/sqflite.dart';
 
 /// Disk-backed, stale-while-revalidate cache for source fetch results.
@@ -244,6 +245,13 @@ class SourceCache {
       }
     }
 
+    // Fail fast when offline/stalled: prefer cached content, then local/empty
+    // callers can still proceed without waiting on doomed network timeouts.
+    if (await NetworkState.isOffline()) {
+      if (fallback != null) return fallback;
+      throw const OfflineException();
+    }
+
     final completer = Completer<T>();
     _inFlight[key] = completer.future;
     _ignoreIfUnobserved(completer.future);
@@ -291,6 +299,10 @@ class SourceCache {
       if (fallback != null) {
         completer.complete(fallback);
         return fallback;
+      }
+      if (e is OfflineException) {
+        completer.completeError(e);
+        rethrow;
       }
       completer.completeError(e);
       rethrow;

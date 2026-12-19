@@ -9,6 +9,7 @@ import 'package:yomou/main.dart' show appNavigatorKey;
 import 'captcha_gate.dart';
 import 'source_network.dart';
 import 'package:yomou/core/diagnostics/diag_log.dart';
+import 'package:yomou/core/network/network_state.dart';
 import 'package:yomou/core/widgets/webview_support.dart';
 
 /// One queued WebView operation. [priority] tasks are the ones a user is
@@ -468,6 +469,10 @@ class WebViewFetcher {
     }
     _pending = completer;
     try {
+      if (!NetworkState.isLocalUrl(url) && await NetworkState.isOffline()) {
+        diagSoon('$sourceId webview offline-fast-fail -> $url');
+        throw const OfflineException();
+      }
       _applyUserAgent(userAgent);
       await _ensureWebView(sourceId);
       final controller = _controller;

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/manga_translation.dart';
 import 'captcha_gate.dart';
 import 'package:yomou/core/diagnostics/diag_log.dart';
+import 'package:yomou/core/network/network_state.dart';
 
 /// Per-source network configuration (the "Kotatsu-style" source settings).
 ///
@@ -353,6 +354,10 @@ abstract class DioSource {
       final resolved = useBaseUrl && !url.startsWith('http')
           ? (await effectiveBaseUrl) + url
           : url;
+      if (!NetworkState.isLocalUrl(resolved) && await NetworkState.isOffline()) {
+        diagSoon('$networkSourceId grabText offline-fast-fail -> $resolved');
+        throw const OfflineException();
+      }
       diagSoon('$networkSourceId grabText -> $resolved');
       final res = await client.get<List<int>>(
         resolved,
@@ -419,6 +424,8 @@ abstract class DioSource {
       return body;
     } on CaptchaRequiredException {
       rethrow;
+    } on OfflineException {
+      rethrow;
     } catch (e) {
       final line = '$networkSourceId grabText error: $e';
       debugPrint(line);
@@ -442,6 +449,10 @@ abstract class DioSource {
   }) async {
     try {
       final client = await dio;
+      if (!NetworkState.isLocalUrl(url) && await NetworkState.isOffline()) {
+        diagSoon('$networkSourceId postText offline-fast-fail -> $url');
+        throw const OfflineException();
+      }
       diagSoon('$networkSourceId postText -> $url');
       final res = await client.post<List<int>>(
         url,
@@ -509,6 +520,8 @@ abstract class DioSource {
       return body;
     } on CaptchaRequiredException {
       rethrow;
+    } on OfflineException {
+      rethrow;
     } catch (e) {
       final line = '$networkSourceId postText error: $e';
       debugPrint(line);
@@ -523,6 +536,10 @@ abstract class DioSource {
     Map<String, String>? extraHeaders,
   }) async {
     try {
+      if (!NetworkState.isLocalUrl(url) && await NetworkState.isOffline()) {
+        diagSoon('$networkSourceId grabBytes offline-fast-fail -> $url');
+        throw const OfflineException();
+      }
       final config = await SourceNetworkConfig.forSource(networkSourceId);
       if (config.downloadSlowdown ?? false) {
         // Polite pacing so aggressive downloads don't get the IP blocked.
@@ -540,6 +557,8 @@ abstract class DioSource {
       );
       if (res.statusCode != 200) return null;
       return res.data;
+    } on OfflineException {
+      rethrow;
     } catch (e) {
       debugPrint('$networkSourceId grabBytes error: $e');
       return null;
