@@ -1026,6 +1026,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get incognitoMode => 'Modo incógnito';
 
   @override
+  String get offlineMode => 'Modo sin conexión';
+
+  @override
+  String get offlineModeHint => 'Solo descargas y fuentes locales';
+
+  @override
   String get incognitoNoSaveHint => 'Tu progreso de lectura no se guardará';
 
   @override

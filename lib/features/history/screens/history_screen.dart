@@ -28,6 +28,7 @@ import 'package:yomou/core/widgets/ios/ios_toast.dart';
 import 'package:yomou/core/widgets/manga_grid_metrics.dart';
 import 'package:yomou/core/widgets/responsive.dart' show usesWideLayout;
 import 'package:yomou/core/providers/incognito_provider.dart';
+import 'package:yomou/core/providers/offline_provider.dart';
 import 'package:yomou/core/providers/selection_provider.dart';
 import 'package:yomou/features/history/providers/history_provider.dart';
 import 'package:yomou/features/history/screens/reading_statistics_screen.dart';
@@ -1074,6 +1075,53 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             );
           },
         ),
+        Consumer(
+          builder: (context, ref, _) {
+            final dark = Theme.of(context).brightness == Brightness.dark;
+            final fg = dark
+                ? Colors.white
+                : Theme.of(context).colorScheme.onSurface;
+            return AppSheetPress(
+              onTap: () {},
+              child: SizedBox(
+                height: 52,
+                child: Row(
+                  children: [
+                    const SizedBox(width: 18),
+                    Icon(
+                      MdiIcons.cloudOffOutline,
+                      size: 20,
+                      color: fg.withValues(alpha: 0.9),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        l.offlineMode,
+                        style: TextStyle(fontSize: 16, color: fg),
+                      ),
+                    ),
+                    Switch(
+                      value: ref.watch(offlineModeProvider),
+                      activeThumbColor: dark ? Colors.black : Colors.white,
+                      activeTrackColor: dark
+                          ? Colors.white
+                          : Theme.of(context).colorScheme.primary,
+                      inactiveThumbColor:
+                          dark ? Colors.white54 : Colors.black54,
+                      inactiveTrackColor: dark
+                          ? amoled(context, 0xFF2C2C2E)
+                          : Colors.black12,
+                      onChanged: (value) {
+                        ref.read(offlineModeProvider.notifier).set(value);
+                      },
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
         const IosMenuDivider(),
         IosMenuRow(
           icon: MdiIcons.cogOutline,
@@ -1233,7 +1281,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   SliverToBoxAdapter(child: _buildFilterChips()),
                 ],
                 if (showIncognito)
-                  SliverToBoxAdapter(child: _buildIncognitoIndicator()),
+                  SliverToBoxAdapter(child: _buildIncognitoIndicator())
+                else if (ref.watch(offlineModeProvider))
+                  SliverToBoxAdapter(child: _buildOfflineIndicator()),
                 const SliverToBoxAdapter(child: SizedBox(height: 16)),
                 if (filteredList.isEmpty)
                   SliverToBoxAdapter(
@@ -2111,6 +2161,46 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     // Noticeably lighter than the label above it, so the two
                     // lines read as a heading and its caption rather than as
                     // one block.
+                    color: onSurface.withValues(alpha: 0.45),
+                    height: 1.2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOfflineIndicator() {
+    final l = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final onSurface = theme.colorScheme.onSurface;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(MdiIcons.cloudOffOutline, size: 24, color: onSurface.withValues(alpha: 0.75)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  l.offlineMode,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: onSurface.withValues(alpha: 0.95),
+                    fontWeight: FontWeight.w600,
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  l.offlineModeHint,
+                  style: theme.textTheme.bodySmall?.copyWith(
                     color: onSurface.withValues(alpha: 0.45),
                     height: 1.2,
                   ),

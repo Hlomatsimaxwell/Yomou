@@ -8,6 +8,9 @@ import 'dart:io';
 class NetworkState {
   NetworkState._();
 
+  /// User-controlled offline mode (separate from real connectivity).
+  static bool manualOffline = false;
+
   static bool? _lastOnline;
   static DateTime? _lastChecked;
   static Future<bool>? _inFlight;
@@ -15,7 +18,11 @@ class NetworkState {
   static const _cacheTtl = Duration(seconds: 3);
   static const _probeTimeout = Duration(seconds: 2);
 
+  /// Real connectivity probe (ignores manual mode).
   static Future<bool> isOffline() async => !(await isOnline());
+
+  /// Whether remote (non-local) network requests should be blocked.
+  static Future<bool> shouldBlockRemote() async => manualOffline || await isOffline();
 
   static Future<bool> isOnline() async {
     final now = DateTime.now();

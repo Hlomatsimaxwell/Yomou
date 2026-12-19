@@ -469,7 +469,7 @@ class WebViewFetcher {
     }
     _pending = completer;
     try {
-      if (!NetworkState.isLocalUrl(url) && await NetworkState.isOffline()) {
+      if (!NetworkState.isLocalUrl(url) && await NetworkState.shouldBlockRemote()) {
         diagSoon('$sourceId webview offline-fast-fail -> $url');
         throw const OfflineException();
       }

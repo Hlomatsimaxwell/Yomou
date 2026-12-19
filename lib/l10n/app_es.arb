@@ -225,6 +225,8 @@
   "readNow": "Leer ahora",
   "manageSources": "Gestionar fuentes",
   "incognitoMode": "Modo incógnito",
+  "offlineMode": "Modo sin conexión",
+  "offlineModeHint": "Solo descargas y fuentes locales",
   "incognitoNoSaveHint": "Tu progreso de lectura no se guardará",
   "noRandomRightNow": "No hay manga disponible para Aleatorio en este momento",
   "couldNotFindRandom": "No se pudo encontrar un manga aleatorio",

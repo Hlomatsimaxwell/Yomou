@@ -36,6 +36,7 @@ import 'package:yomou/core/deep_links.dart';
 import 'package:yomou/core/diagnostics/source_selftest.dart';
 import 'package:yomou/core/haptics.dart';
 import 'package:yomou/core/providers/incognito_provider.dart';
+import 'package:yomou/core/providers/offline_provider.dart';
 import 'package:yomou/core/providers/selection_provider.dart';
 import 'package:yomou/features/content_preferences/providers/content_preferences_provider.dart';
 import 'package:yomou/features/onboarding/welcome_sheet.dart';
@@ -715,6 +716,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // Keep the global incognito flag loaded from the very first frame so the
     // DB/search layers never write during an incognito session.
     ref.watch(incognitoProvider);
+    // Restore manual offline mode early so remote requests are blocked before
+    // the History screen is opened.
+    ref.watch(offlineModeProvider);
     final selectionActive = ref.watch(selectionActiveProvider);
 
     // Resolve the initial tab asynchronously before the first fully built home

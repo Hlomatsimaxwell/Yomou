@@ -1013,6 +1013,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get incognitoMode => 'Incognito mode';
 
   @override
+  String get offlineMode => 'Offline mode';
+
+  @override
+  String get offlineModeHint => 'Only downloads and local sources';
+
+  @override
   String get incognitoNoSaveHint => 'Your reading progress will not be saved';
 
   @override

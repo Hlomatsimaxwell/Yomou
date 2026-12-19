@@ -1910,6 +1910,18 @@ abstract class AppLocalizations {
   /// **'Incognito mode'**
   String get incognitoMode;
 
+  /// No description provided for @offlineMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline mode'**
+  String get offlineMode;
+
+  /// No description provided for @offlineModeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Only downloads and local sources'**
+  String get offlineModeHint;
+
   /// No description provided for @incognitoNoSaveHint.
   ///
   /// In en, this message translates to:

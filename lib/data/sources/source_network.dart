@@ -354,7 +354,7 @@ abstract class DioSource {
       final resolved = useBaseUrl && !url.startsWith('http')
           ? (await effectiveBaseUrl) + url
           : url;
-      if (!NetworkState.isLocalUrl(resolved) && await NetworkState.isOffline()) {
+      if (!NetworkState.isLocalUrl(resolved) && await NetworkState.shouldBlockRemote()) {
         diagSoon('$networkSourceId grabText offline-fast-fail -> $resolved');
         throw const OfflineException();
       }
@@ -449,7 +449,7 @@ abstract class DioSource {
   }) async {
     try {
       final client = await dio;
-      if (!NetworkState.isLocalUrl(url) && await NetworkState.isOffline()) {
+      if (!NetworkState.isLocalUrl(url) && await NetworkState.shouldBlockRemote()) {
         diagSoon('$networkSourceId postText offline-fast-fail -> $url');
         throw const OfflineException();
       }
@@ -536,7 +536,7 @@ abstract class DioSource {
     Map<String, String>? extraHeaders,
   }) async {
     try {
-      if (!NetworkState.isLocalUrl(url) && await NetworkState.isOffline()) {
+      if (!NetworkState.isLocalUrl(url) && await NetworkState.shouldBlockRemote()) {
         diagSoon('$networkSourceId grabBytes offline-fast-fail -> $url');
         throw const OfflineException();
       }

@@ -247,7 +247,7 @@ class SourceCache {
 
     // Fail fast when offline/stalled: prefer cached content, then local/empty
     // callers can still proceed without waiting on doomed network timeouts.
-    if (await NetworkState.isOffline()) {
+    if (await NetworkState.shouldBlockRemote()) {
       if (fallback != null) return fallback;
       throw const OfflineException();
     }
