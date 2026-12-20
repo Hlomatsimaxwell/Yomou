@@ -363,11 +363,15 @@ class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
   const SettingsAppBar({
     super.key,
     required this.title,
+    this.titleWidget,
     this.actions,
     this.contentMargin = _contentMargin,
   });
 
   final String title;
+
+  /// Replaces the title text when non-null (e.g. an inline search field).
+  final Widget? titleWidget;
 
   /// Optional trailing widgets, e.g. an overflow menu button.
   final List<Widget>? actions;
@@ -413,7 +417,7 @@ class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
           icon: const Icon(MdiIcons.arrowLeft),
           onPressed: () => Navigator.pop(context),
         ),
-        title: Text(title, style: _titleStyle(context)),
+        title: titleWidget ?? Text(title, style: _titleStyle(context)),
         actions: actions,
       );
     }
@@ -444,7 +448,7 @@ class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
           leading: const SizedBox.shrink(),
           leadingWidth: 0,
           titleSpacing: gutter + contentMargin,
-          title: Text(title, style: _titleStyle(context)),
+          title: titleWidget ?? Text(title, style: _titleStyle(context)),
           actions: actions,
         );
       },

@@ -10,9 +10,8 @@ import 'package:yomou/core/widgets/ios/ios_toast.dart';
 import 'package:yomou/l10n/generated/app_localizations.dart';
 import 'package:yomou/data/models/manga_filter.dart';
 
-/// Presents the filter as a fullscreen sheet: slides up to cover the whole
-/// screen (no rounded corners breaking the look when the list scrolls), with
-/// the normal iOS-style push transition.
+/// Presents the filter as a bottom sheet (Kotatsu-redo style), keeping the
+/// same content and return value as before.
 Future<MangaFilter?> showMangaFilterSheet(
   BuildContext context, {
   required MangaFilter initial,
@@ -20,38 +19,16 @@ Future<MangaFilter?> showMangaFilterSheet(
   required String presetsKey,
   required void Function(MangaFilter filter) onSave,
 }) {
-  return Navigator.of(context).push(
-    PageRouteBuilder<MangaFilter>(
-      fullscreenDialog: true,
-      transitionDuration: const Duration(milliseconds: 320),
-      reverseTransitionDuration: const Duration(milliseconds: 220),
-      pageBuilder: (context, animation, _) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
-        return FadeTransition(
-          opacity: curved,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 0.06),
-              end: Offset.zero,
-            ).animate(curved),
-            child: Scaffold(
-              backgroundColor: iosSheetBackground(context),
-              body: SafeArea(
-                child: MangaFilterSheet(
-                  initial: initial,
-                  tags: tags,
-                  presetsKey: presetsKey,
-                  onSave: onSave,
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+  return showIosSheet<MangaFilter>(
+    context,
+    isScrollControlled: true,
+    maxWidth: 640,
+    style: IosSheetStyle.bottom,
+    builder: (context) => MangaFilterSheet(
+      initial: initial,
+      tags: tags,
+      presetsKey: presetsKey,
+      onSave: onSave,
     ),
   );
 }

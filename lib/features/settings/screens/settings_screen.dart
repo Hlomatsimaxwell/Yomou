@@ -110,6 +110,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _searching = false;
 
   final TextEditingController _searchQuery = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
 
   /// The running build, shown as the About row's subtitle. Loaded once so the
   /// hub does not rebuild a FutureBuilder on every keystroke of the search.
@@ -129,6 +130,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   void dispose() {
     _searchQuery.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -140,10 +142,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (_detail != null) setState(() => _detail = null);
   }
 
-  void _startSearch() => setState(() => _searching = true);
+  void _startSearch() {
+    setState(() => _searching = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchFocus.requestFocus();
+    });
+  }
 
   void _endSearch() {
     _searchQuery.clear();
+    _searchFocus.unfocus();
     setState(() => _searching = false);
   }
 
@@ -283,6 +291,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       onPressed: _searching ? _endSearch : _startSearch,
     );
 
+    final titleWidget = _searching
+        ? TextField(
+            controller: _searchQuery,
+            focusNode: _searchFocus,
+            autofocus: true,
+            textInputAction: TextInputAction.search,
+            onChanged: (_) => setState(() {}),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+            cursorColor: Theme.of(context).colorScheme.primary,
+            decoration: InputDecoration(
+              hintText: l.settingsSearchHint,
+              border: InputBorder.none,
+              isDense: true,
+            ),
+          )
+        : null;
+
     // On a wide window the hub's own bar belongs to the menu column, not to the
     // window: it is built inside that column (below) so its title and search
     // end where the two panes divide, and the line between them can run the
@@ -290,16 +315,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     // other side. A phone has no menu column to cap against, so its single bar
     // stays full width over the list.
     if (twoPane) {
-      return Scaffold(body: _buildTwoPane(categories, [searchAction]));
+      return Scaffold(body: _buildTwoPane(categories, [searchAction], titleWidget));
     }
 
     return Scaffold(
-      appBar: SettingsAppBar(title: l.settings, actions: [searchAction]),
+      appBar: SettingsAppBar(
+        title: l.settings,
+        titleWidget: titleWidget,
+        actions: [searchAction],
+      ),
       body: CappedContentWidth(child: _buildCategoryList(categories)),
     );
   }
 
-  Widget _buildTwoPane(List<_Category> categories, List<Widget> barActions) {
+  Widget _buildTwoPane(
+    List<_Category> categories,
+    List<Widget> barActions,
+    Widget? titleWidget,
+  ) {
     final l = AppLocalizations.of(context);
     // Defaults to the first category so the detail pane is never empty: an
     // empty pane on a large screen reads as a failed load rather than as an
@@ -331,7 +364,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   // lands on the line rather than out at the far right of the
                   // window, and the pane across the line starts with its own
                   // category screen's bar.
-                  SettingsAppBar(title: l.settings, actions: barActions),
+                  SettingsAppBar(
+                    title: l.settings,
+                    titleWidget: titleWidget,
+                    actions: barActions,
+                  ),
                   Expanded(
                     child: _buildCategoryList(
                       categories,
@@ -415,26 +452,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     return Column(
       children: [
-        if (_searching)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: TextField(
-              controller: _searchQuery,
-              autofocus: true,
-              textInputAction: TextInputAction.search,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: l.settingsSearchHint,
-                prefixIcon: const Icon(MdiIcons.magnify),
-                suffixIcon: IconButton(
-                  icon: const Icon(MdiIcons.close),
-                  onPressed: _endSearch,
-                ),
-                border: const OutlineInputBorder(),
-                isDense: true,
-              ),
-            ),
-          ),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.symmetric(vertical: 8),

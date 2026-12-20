@@ -9,6 +9,7 @@ import 'package:flutter_material_design_icons/flutter_material_design_icons.dart
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yomou/core/database/source_cache.dart';
 import 'package:yomou/data/models/manga.dart';
+import 'package:yomou/data/models/manga_filter.dart';
 import 'package:yomou/data/models/manga_source.dart';
 import 'package:yomou/features/library/screens/manga_detail_screen.dart';
 import 'package:yomou/core/widgets/empty_state.dart';
@@ -16,9 +17,12 @@ import 'package:yomou/core/widgets/hide_on_scroll.dart';
 import 'package:yomou/core/widgets/manga_grid_metrics.dart';
 import 'package:yomou/features/library/widgets/downloaded_badge.dart';
 import 'package:yomou/features/library/widgets/favorite_badge.dart';
-import 'package:yomou/core/widgets/ios/ios_menu.dart';
 import 'package:yomou/core/providers/incognito_provider.dart';
+import 'package:yomou/core/widgets/ios/ios_menu.dart';
+import 'package:yomou/core/widgets/ios/ios_sheet.dart';
 import 'package:yomou/features/settings/providers/appearance_provider.dart';
+import 'package:yomou/features/source_management/screens/manga_filter_sheet.dart';
+import 'package:yomou/features/source_management/screens/source_settings_screen.dart';
 import 'package:yomou/l10n/generated/app_localizations.dart';
 
 class SourceSearchResultsScreen extends ConsumerStatefulWidget {
@@ -45,6 +49,7 @@ class _SourceSearchResultsScreenState
   List<String> _genres = [];
   String? _selectedGenre;
   bool _genrePrefixSelected = false;
+  MangaFilter _filter = const MangaFilter();
 
   final List<Manga> _mangaList = [];
   final ScrollController _scrollController = ScrollController();
@@ -52,6 +57,8 @@ class _SourceSearchResultsScreenState
   final FocusNode _searchFocusNode = FocusNode();
   List<String> _searchHistory = [];
   bool _showHistory = false;
+  bool _showSearchBar = false;
+  String _listMode = 'Grid';
   int _page = 1;
   bool _hasMore = false;
   bool _isInitialLoading = true;
@@ -66,8 +73,23 @@ class _SourceSearchResultsScreenState
     _scrollController.addListener(_onScroll);
     _searchFocusNode.addListener(_onFocusChange);
     _loadSearchHistory();
+    _loadLayoutPrefs();
     _loadGenres();
     _runSearch();
+  }
+
+  Future<void> _loadLayoutPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final mode = prefs.getString('manga_grid_list_mode') ?? 'Grid';
+    if (!mounted) return;
+    setState(() {
+      _listMode = mode;
+    });
+  }
+
+  Future<void> _saveLayoutPref(String key, String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(key, value);
   }
 
   @override
@@ -131,16 +153,7 @@ class _SourceSearchResultsScreenState
   }
 
   Future<List<Manga>> _fetchPage(int page, {bool forceRefresh = false}) async {
-    if (_selectedGenre != null) {
-      return SourceCache.mangaList(
-        sourceId: _source.id,
-        kind: 'tags',
-        arg: _selectedGenre!.toLowerCase(),
-        page: page,
-        forceRefresh: forceRefresh,
-        fetch: () => _source.searchMangaByTags([_selectedGenre!], page: page),
-      );
-    }
+    final useFilter = _filterQuery.isEmpty && _selectedGenre == null && !_filter.isDefault;
     if (_filterQuery.isNotEmpty) {
       return SourceCache.mangaList(
         sourceId: _source.id,
@@ -149,6 +162,26 @@ class _SourceSearchResultsScreenState
         page: page,
         forceRefresh: forceRefresh,
         fetch: () => _source.searchByTitle(_filterQuery, page: page),
+      );
+    }
+    if (useFilter) {
+      return SourceCache.mangaList(
+        sourceId: _source.id,
+        kind: 'filter',
+        arg: _filter.cacheKey,
+        page: page,
+        forceRefresh: forceRefresh,
+        fetch: () => _source.searchWithFilter(_filter, page: page),
+      );
+    }
+    if (_selectedGenre != null) {
+      return SourceCache.mangaList(
+        sourceId: _source.id,
+        kind: 'tags',
+        arg: _selectedGenre!.toLowerCase(),
+        page: page,
+        forceRefresh: forceRefresh,
+        fetch: () => _source.searchMangaByTags([_selectedGenre!], page: page),
       );
     }
     return SourceCache.mangaList(
@@ -161,9 +194,10 @@ class _SourceSearchResultsScreenState
   }
 
   Future<void> _refresh() async {
-    final kind = _selectedGenre != null
-        ? 'tags'
-        : (_filterQuery.isNotEmpty ? 'title' : 'popular');
+    final useFilter = _filterQuery.isEmpty && _selectedGenre == null && !_filter.isDefault;
+    final kind = _filterQuery.isNotEmpty
+        ? 'title'
+        : (useFilter ? 'filter' : (_selectedGenre != null ? 'tags' : 'popular'));
     SourceCache.invalidatePrefix('${_source.id}/list/$kind/');
     await _loadGenres();
     await _runSearch(forceRefresh: true);
@@ -263,12 +297,9 @@ class _SourceSearchResultsScreenState
     setState(() {
       _filterQuery = '';
       _showHistory = false;
+      _searchController.clear();
+      _showSearchBar = false;
     });
-    _runSearch();
-  }
-
-  void _selectGenre(String? genre) {
-    setState(() => _selectedGenre = genre);
     _runSearch();
   }
 
@@ -300,117 +331,222 @@ class _SourceSearchResultsScreenState
   void _submitSearch(String value) {
     final query = value.trim();
     if (query.isEmpty) return;
-    _searchController.clear();
     _searchFocusNode.unfocus();
     setState(() {
       _filterQuery = query;
       _showHistory = false;
+      _showSearchBar = false;
+      _searchController.clear();
     });
     _saveToHistory(query);
     _runSearch();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        elevation: 0,
-        centerTitle: false,
-        leading: IconButton(
-          icon: Icon(
-            MdiIcons.arrowLeft,
-            color: dark ? Colors.white : const Color(0xFF1C1B1F),
-          ),
-          onPressed: () => Navigator.pop(context),
+  Future<void> _openFilterSheet() async {
+    final result = await showMangaFilterSheet(
+      context,
+      initial: _filter,
+      tags: _genres,
+      presetsKey: 'source_presets_${_source.id}',
+      onSave: (filter) async {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('source_filter_${_source.id}', jsonEncode(filter.toJson()));
+      },
+    );
+    if (result == null) return;
+    setState(() {
+      _filter = result;
+      _selectedGenre = null;
+      _genrePrefixSelected = false;
+    });
+    _runSearch();
+  }
+
+  Future<void> _showSourceMenu() async {
+    final l = AppLocalizations.of(context);
+    await showIosMenuPanel<void>(
+      context,
+      children: [
+        IosMenuRow(
+          icon: MdiIcons.filterOutline,
+          label: l.sourceFilter,
+          onTap: () {
+            Navigator.pop(context);
+            _openFilterSheet();
+          },
         ),
-        title: Text(
-          widget.source.name,
-          style: TextStyle(
-            color: dark ? Colors.white : const Color(0xFF1C1B1F),
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
+        IosMenuRow(
+          icon: MdiIcons.formatListBulleted,
+          label: l.sourceListOptions,
+          onTap: () {
+            Navigator.pop(context);
+            _showListOptionsSheet();
+          },
         ),
-        actions: [
-          IconButton(
-            tooltip: AppLocalizations.of(context).randomMangaTooltip,
-            icon: Icon(
-              Icons.casino_outlined,
-              color: dark ? Colors.white : const Color(0xFF1C1B1F),
-            ),
-            onPressed: _openRandomManga,
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: IosMenuButton<String>(
-              items: [
-                IosMenuItem(
-                  value: 'refresh',
-                  label: AppLocalizations.of(context).refreshResults,
-                  icon: MdiIcons.refresh,
-                ),
-                IosMenuItem(
-                  value: 'clear_query',
-                  label: AppLocalizations.of(context).clearSearchQuery,
-                  icon: MdiIcons.close,
-                ),
-              ],
-              onSelected: (value) {
-                switch (value) {
-                  case 'refresh':
-                    _refresh();
-                  case 'clear_query':
-                    _clearSearchQuery();
-                }
-              },
-            ),
-          ),
-        ],
-      ),
-      body: HideOnScroll(
-        header: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildSearchBar(dark),
-            if (_showHistory && _searchHistory.isNotEmpty)
-              _buildRecentSearches(dark),
-          ],
+        IosMenuRow(
+          icon: MdiIcons.cogOutline,
+          label: l.settings,
+          onTap: () {
+            Navigator.pop(context);
+            _openSourceSettings();
+          },
         ),
-        body: _buildResults(),
+      ],
+    );
+  }
+
+  void _openSourceSettings() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SourceSettingsScreen(
+          sourceId: _source.id,
+          sourceName: _source.name,
+        ),
       ),
     );
   }
 
-  Widget _buildSearchBar(bool dark) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-      child: Container(
-        height: 44,
-        decoration: BoxDecoration(
-          color: dark ? amoled(context, 0xFF2C2C2E) : const Color(0xFFF0F0F5),
-          borderRadius: BorderRadius.circular(22),
+  void _showListOptionsSheet() {
+    showIosSheet(
+      context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            final dark = Theme.of(context).brightness == Brightness.dark;
+            final l = AppLocalizations.of(context);
+            return Consumer(
+              builder: (context, ref, _) {
+                final gridSize = ref.watch(appearanceSettingsProvider).gridSize;
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l.sourceListMode,
+                        style: TextStyle(
+                          color: dark ? Colors.white70 : const Color(0xFF49454F),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        height: 52,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(26),
+                          border: Border.all(
+                            color: dark ? Colors.white24 : Colors.black12,
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            _buildSegmentTab('List', MdiIcons.viewListOutline, setSheetState),
+                            const SizedBox(width: 8),
+                            _buildSegmentTab('Grid', MdiIcons.viewGridOutline, setSheetState),
+                          ],
+                        ),
+                      ),
+                      if (_listMode == 'Grid') ...[
+                        const SizedBox(height: 24),
+                        Text(
+                          l.appearanceGridSize(gridSize.round()),
+                          style: TextStyle(
+                            color: dark ? Colors.white70 : const Color(0xFF49454F),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Slider(
+                          value: gridSize,
+                          min: kMangaGridSizeMin.toDouble(),
+                          max: kMangaGridSizeMax.toDouble(),
+                          divisions: kMangaGridSizeDivisions,
+                          onChanged: (value) {
+                            ref.read(appearanceSettingsProvider.notifier).setGridSize(value);
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildSegmentTab(String mode, IconData icon, StateSetter setSheetState) {
+    final isSelected = _listMode == mode;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final selectedBg = dark ? const Color(0xFF6B6F76) : Theme.of(context).colorScheme.primary;
+    final fg = isSelected ? Colors.white : (dark ? Colors.white : const Color(0xFF1C1B1F));
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          setSheetState(() => _listMode = mode);
+          setState(() {});
+          _saveLayoutPref('manga_grid_list_mode', mode);
+        },
+        child: Container(
+          decoration: BoxDecoration(
+            color: isSelected ? selectedBg : Colors.transparent,
+            borderRadius: BorderRadius.circular(28),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: fg, size: 20),
+              const SizedBox(height: 2),
+              Text(
+                mode == 'Grid' ? AppLocalizations.of(context).listModeGrid : AppLocalizations.of(context).listModeList,
+                style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w500),
+              ),
+            ],
+          ),
         ),
-        child: Row(
-          children: [
-            const SizedBox(width: 14),
-            Icon(
-              MdiIcons.magnify,
-              size: 18,
-              color: dark ? Colors.white54 : Colors.black38,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return Scaffold(
+      backgroundColor: const Color(0xFF000000),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF000000),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleSpacing: 0,
+        leading: IconButton(
+          icon: const Icon(MdiIcons.arrowLeft, color: Colors.white),
+          onPressed: () {
+            if (_showSearchBar) {
+              setState(() {
+                _showSearchBar = false;
+                _showHistory = false;
+                _searchController.clear();
+              });
+              _searchFocusNode.unfocus();
+              return;
+            }
+            Navigator.pop(context);
+          },
+        ),
+        title: _showSearchBar
+            ? TextField(
                 controller: _searchController,
                 focusNode: _searchFocusNode,
-                style: TextStyle(
-                  color: dark ? Colors.white : const Color(0xFF1C1B1F),
-                  fontSize: 15,
-                ),
-                cursorColor: dark ? Colors.white : const Color(0xFF1C1B1F),
+                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w500),
+                cursorColor: Colors.white,
                 textInputAction: TextInputAction.search,
                 onSubmitted: _submitSearch,
                 onChanged: (value) {
@@ -420,32 +556,98 @@ class _SourceSearchResultsScreenState
                 },
                 decoration: InputDecoration(
                   hintText: AppLocalizations.of(context).searchThisSource,
-                  hintStyle: TextStyle(
-                    color: dark ? Colors.white38 : Colors.black38,
-                    fontSize: 15,
-                  ),
+                  hintStyle: const TextStyle(color: Colors.white54, fontSize: 16),
                   border: InputBorder.none,
-                  contentPadding: const EdgeInsets.only(bottom: 2),
+                  isDense: true,
                 ),
+              )
+            : Text(
+                widget.source.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w500),
               ),
-            ),
-            if (_searchController.text.isNotEmpty)
-              IconButton(
-                icon: Icon(
-                  MdiIcons.close,
-                  size: 18,
-                  color: dark ? Colors.white54 : Colors.black38,
-                ),
-                onPressed: () {
+        actions: [
+          IconButton(
+            tooltip: 'Search',
+            icon: Icon(_showSearchBar ? MdiIcons.close : MdiIcons.magnify, color: Colors.white),
+            onPressed: () {
+              setState(() {
+                _showSearchBar = !_showSearchBar;
+                if (_showSearchBar) {
+                  // Prefill with the active query (e.g. when opened via "Show all")
+                  // so the inline search shows the current filter query.
+                  if (_filterQuery.isNotEmpty && _searchController.text.isEmpty) {
+                    _searchController.text = _filterQuery;
+                    _searchController.selection = TextSelection.collapsed(offset: _filterQuery.length);
+                  }
+                  _showHistory = _searchHistory.isNotEmpty && _searchController.text.isEmpty;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) _searchFocusNode.requestFocus();
+                  });
+                } else {
+                  _searchFocusNode.unfocus();
+                  _showHistory = false;
                   _searchController.clear();
-                  setState(() => _showHistory = _searchFocusNode.hasFocus);
-                },
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                }
+              });
+            },
+          ),
+          if (!_showSearchBar)
+            IconButton(
+              tooltip: AppLocalizations.of(context).randomMangaTooltip,
+              icon: const Icon(Icons.casino_outlined, color: Colors.white),
+              onPressed: _openRandomManga,
+            ),
+          if (!_showSearchBar)
+            IconButton(
+              tooltip: 'More options',
+              icon: const Icon(MdiIcons.dotsVertical, color: Colors.white),
+              onPressed: _showSourceMenu,
+            ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: HideOnScroll(
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!_showSearchBar)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.source.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () {},
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(MdiIcons.sort, size: 16, color: accent),
+                            const SizedBox(width: 6),
+                            Text('Updated', style: TextStyle(color: accent, fontSize: 13, fontWeight: FontWeight.w500)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            const SizedBox(width: 4),
+            if (_showSearchBar && _showHistory && _searchHistory.isNotEmpty)
+              _buildRecentSearches(true),
           ],
         ),
+        body: _buildResults(),
       ),
     );
   }
@@ -542,186 +744,171 @@ class _SourceSearchResultsScreenState
     );
   }
 
-  Widget _buildFilterChips() {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final chips = <Widget>[];
-
-    // Active search query chip (tap X to clear).
-    if (_filterQuery.isNotEmpty) {
-      final query = _filterQuery;
-      chips.add(
-        Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: GestureDetector(
-            onTap: _clearSearchQuery,
-            child: Container(
-              constraints: const BoxConstraints(maxWidth: 240),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: dark ? amoled(context, 0xFF2C2C2E) : const Color(0xFFEBEFEF),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: dark ? Colors.white38 : Colors.black12,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    MdiIcons.magnify,
-                    size: 16,
-                    color: dark
-                        ? Colors.white
-                        : Theme.of(context).colorScheme.onSurface,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      query,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: dark
-                            ? Colors.white
-                            : Theme.of(context).colorScheme.onSurface,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Icon(
-                    MdiIcons.close,
-                    size: 16,
-                    color: dark ? Colors.white70 : const Color(0xFF49454F),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    // 'Genres' prefix chip.
-    chips.add(
-      Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: GestureDetector(
-          onTap: () {
-            setState(() => _genrePrefixSelected = !_genrePrefixSelected);
-          },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              color: _genrePrefixSelected
-                  ? (dark
-                      ? Colors.white
-                      : Theme.of(context).colorScheme.primary)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: _genrePrefixSelected
-                    ? (dark
-                        ? Colors.white
-                        : Theme.of(context).colorScheme.primary)
-                    : (dark ? Colors.white38 : Colors.black38),
-              ),
-            ),
-            child: Row(
+  void _showGenreSheet(bool dark) {
+    final accent = Theme.of(context).colorScheme.primary;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: amoled(context, 0xFF1B201B),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  MdiIcons.tune,
-                  size: 16,
-                  color: _genrePrefixSelected
-                      ? (dark ? Colors.black : Colors.white)
-                      : (dark ? Colors.white : const Color(0xFF334155)),
+                Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 8),
+                  decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
                 ),
-                const SizedBox(width: 6),
-                Text(
-                  'Genres',
-                  style: TextStyle(
-                    color: _genrePrefixSelected
-                        ? (dark ? Colors.black : Colors.white)
-                        : (dark ? Colors.white : const Color(0xFF334155)),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
+                ListTile(
+                  dense: true,
+                  title: const Text('All', style: TextStyle(color: Color(0xFFECECEC), fontSize: 14)),
+                  trailing: _selectedGenre == null ? Icon(MdiIcons.check, color: accent) : null,
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    setState(() => _selectedGenre = null);
+                    _runSearch();
+                  },
+                ),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: _genres.length,
+                    itemBuilder: (context, i) {
+                      final g = _genres[i];
+                      final selected = _selectedGenre == g;
+                      return ListTile(
+                        dense: true,
+                        title: Text(g, style: const TextStyle(color: Color(0xFFECECEC), fontSize: 14)),
+                        trailing: selected ? Icon(MdiIcons.check, color: accent) : null,
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          setState(() => _selectedGenre = g);
+                          _runSearch();
+                        },
+                      );
+                    },
                   ),
                 ),
               ],
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
+  }
 
-    // Genre tag chips.
-    for (final genre in _genres) {
-      final isSelected = _selectedGenre == genre;
+  Widget _buildFilterChips() {
+    final accent = Theme.of(context).colorScheme.primary;
+    final onAccent = Theme.of(context).colorScheme.onPrimary;
+    final chips = <Widget>[];
+
+    // Active search query chip (tap X to clear). Hidden while inline search is
+    // active because the query is shown/editable in the app bar search field.
+    if (_filterQuery.isNotEmpty && !_showSearchBar) {
+      final query = _filterQuery;
       chips.add(
-        Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: GestureDetector(
-            onTap: () => _selectGenre(isSelected ? null : genre),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? (dark
-                        ? Colors.white
-                        : Theme.of(context).colorScheme.primary)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: isSelected
-                      ? (dark
-                          ? Colors.white
-                          : Theme.of(context).colorScheme.primary)
-                      : (dark ? Colors.white38 : Colors.black38),
+        GestureDetector(
+          onTap: _clearSearchQuery,
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 240),
+            height: 32,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: accent.withValues(alpha: 0.7)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(MdiIcons.magnify, size: 15, color: accent),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    query,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFFECECEC),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                 ),
-              ),
-              child: Text(
-                genre,
-                style: TextStyle(
-                  color: isSelected
-                      ? (dark ? Colors.black : Colors.white)
-                      : (dark ? Colors.white : const Color(0xFF334155)),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
+                const SizedBox(width: 6),
+                Icon(MdiIcons.close, size: 15, color: accent),
+              ],
             ),
           ),
         ),
       );
     }
 
-    return SizedBox(
-      height: 38,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        children: chips,
+    // Genre chip.
+    final genreLabel = _selectedGenre ?? 'Genres';
+    final genreActive = _genrePrefixSelected || _selectedGenre != null;
+    chips.add(
+      GestureDetector(
+        onTap: () {
+          if (_genres.isNotEmpty) {
+            _showGenreSheet(true);
+          } else {
+            setState(() => _genrePrefixSelected = !_genrePrefixSelected);
+          }
+        },
+        child: Container(
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: genreActive ? accent : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: genreActive ? accent : const Color(0xFF555555)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(MdiIcons.tune, size: 15, color: genreActive ? onAccent : const Color(0xFFE0E0E0)),
+              const SizedBox(width: 6),
+              Text(
+                genreLabel,
+                style: TextStyle(
+                  color: genreActive ? onAccent : const Color(0xFFE0E0E0),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: SizedBox(
+        height: 32,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          itemCount: chips.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (_, i) => chips[i],
+        ),
       ),
     );
   }
 
   Widget _buildResults() {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    // Read once and shared by the count and the cell height: they measure the
-    // same grid, and two separate calls can only ever disagree about it.
-    final columns = mangaGridColumns(
-      context,
-      gridSize: ref.watch(appearanceSettingsProvider).gridSize,
-    );
+    final gridSize = ref.watch(appearanceSettingsProvider).gridSize;
+
     if (_isInitialLoading && _mangaList.isEmpty) {
-      return Center(
-        child: CircularProgressIndicator(
-          color: dark ? Colors.white70 : const Color(0xFF49454F),
-        ),
-      );
+      return const Center(child: CircularProgressIndicator(color: Colors.white70));
     }
 
     if (_error != null && _mangaList.isEmpty) {
@@ -729,39 +916,9 @@ class _SourceSearchResultsScreenState
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(
-              'Failed to load results',
-              style: TextStyle(
-                color: dark ? Colors.white70 : const Color(0xFF49454F),
-                fontSize: 16,
-              ),
-            ),
+            const Text('Failed to load results', style: TextStyle(color: Colors.white70, fontSize: 16)),
             const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
-              child: Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: dark ? Colors.white38 : Colors.black38,
-                  fontSize: 12,
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: _runSearch,
-              icon: const Icon(MdiIcons.refresh),
-              label: Text(AppLocalizations.of(context).retry),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: dark
-                    ? Colors.white
-                    : Theme.of(context).colorScheme.onSurface,
-                side: dark
-                    ? const BorderSide(color: Colors.white38)
-                    : const BorderSide(color: Colors.black38),
-              ),
-            ),
+            Text(_error ?? '', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white38, fontSize: 12)),
           ],
         ),
       );
@@ -770,14 +927,14 @@ class _SourceSearchResultsScreenState
     if (_mangaList.isEmpty) {
       return EmptyState(
         icon: MdiIcons.magnify,
-        title: AppLocalizations.of(context).noMangaFound,
+        title: AppLocalizations.of(context).noResultsFound,
         subtitle: AppLocalizations.of(context).tryDifferentSearch,
       );
     }
 
     return RefreshIndicator(
-      color: dark ? Colors.white : Theme.of(context).colorScheme.onSurface,
-      backgroundColor: dark ? amoled(context, 0xFF2C2C2E) : Colors.white,
+      color: Colors.white,
+      backgroundColor: const Color(0xFF1A1A1A),
       onRefresh: _refresh,
       child: CustomScrollView(
         controller: _scrollController,
@@ -785,36 +942,57 @@ class _SourceSearchResultsScreenState
         slivers: [
           SliverToBoxAdapter(child: _buildFilterChips()),
           const SliverToBoxAdapter(child: SizedBox(height: 8)),
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverGrid.builder(
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: columns,
-                childAspectRatio: mangaCellAspectRatio(
-                  context,
-                  columns: columns,
-                ),
-                crossAxisSpacing: kMangaGridCrossSpacing,
-                mainAxisSpacing: kMangaGridRowSpacing,
+          if (_listMode == 'List')
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              sliver: SliverList.builder(
+                itemCount: _mangaList.length,
+                itemBuilder: (context, index) => _buildListRow(context, _mangaList[index]),
               ),
-              itemCount: _mangaList.length,
-              itemBuilder: (context, index) {
-                final manga = _mangaList[index];
-                return _buildCard(context, manga);
-              },
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              sliver: SliverLayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.crossAxisExtent;
+                  const crossAxisSpacing = 12.0;
+                  const mainAxisSpacing = 16.0;
+                  final columns = mangaGridColumns(
+                    context,
+                    gridSize: gridSize,
+                    availableWidth: width,
+                    horizontalPadding: 0,
+                    crossSpacing: crossAxisSpacing,
+                  );
+                  final fontSize = mangaCardTitleFontSize(columns);
+                  return SliverGrid.builder(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      childAspectRatio: mangaCellAspectRatio(
+                        context,
+                        columns: columns,
+                        titleFontSize: fontSize,
+                        availableWidth: width,
+                        horizontalPadding: 0,
+                        crossSpacing: crossAxisSpacing,
+                        titleGap: 6,
+                        titleLineHeight: 1.2,
+                      ),
+                      crossAxisSpacing: crossAxisSpacing,
+                      mainAxisSpacing: mainAxisSpacing,
+                    ),
+                    itemCount: _mangaList.length,
+                    itemBuilder: (context, index) => _buildCard(context, _mangaList[index], fontSize),
+                  );
+                },
+              ),
             ),
-          ),
           if (_isLoadingMore)
             const SliverToBoxAdapter(
               child: Padding(
                 padding: EdgeInsets.symmetric(vertical: 10),
-                child: Center(
-                  child: SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                ),
+                child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white70))),
               ),
             ),
         ],
@@ -822,15 +1000,65 @@ class _SourceSearchResultsScreenState
     );
   }
 
-  Widget _buildCard(BuildContext context, Manga item) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+  Widget _buildListRow(BuildContext context, Manga item) {
+    return InkWell(
+      onTap: () => _openManga(item),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: 52,
+                height: 76,
+                child: CachedMangaImage(
+                  imageUrl: item.coverUrl,
+                  fit: BoxFit.cover,
+                  errorWidget: (context, url, error) => Container(
+                    color: const Color(0xFF1A1A1A),
+                    alignment: Alignment.center,
+                    child: const Icon(MdiIcons.bookOpenVariant, color: Colors.white38, size: 20),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 2),
+                  Text(
+                    item.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      height: 1.25,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(MdiIcons.chevronRight, size: 20, color: Colors.white24),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCard(BuildContext context, Manga item, double titleFontSize) {
     return GestureDetector(
       onTap: () => _openManga(item),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           AspectRatio(
-            aspectRatio: kMangaCoverAspectRatio,
+            aspectRatio: 2 / 3,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -840,26 +1068,14 @@ class _SourceSearchResultsScreenState
                     mangaId: item.id,
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(16),
-                        border: dark ? null : Border.all(color: Colors.black12),
-                      ),
-                      child: CachedMangaImage(
-                        imageUrl: item.coverUrl,
-                        fit: BoxFit.cover,
-                        errorWidget: (context, url, error) => Container(
-                          color: dark
-                              ? amoled(context, 0xFF2C2C2E)
-                              : Colors.black12,
-                          alignment: Alignment.center,
-                          child: Icon(
-                            MdiIcons.bookOpenVariant,
-                            color: dark ? Colors.white38 : Colors.black38,
-                            size: 28,
-                          ),
-                        ),
+                    borderRadius: BorderRadius.circular(12),
+                    child: CachedMangaImage(
+                      imageUrl: item.coverUrl,
+                      fit: BoxFit.cover,
+                      errorWidget: (context, url, error) => Container(
+                        color: const Color(0xFF1A1A1A),
+                        alignment: Alignment.center,
+                        child: const Icon(MdiIcons.bookOpenVariant, color: Colors.white38, size: 28),
                       ),
                     ),
                   ),
@@ -869,20 +1085,16 @@ class _SourceSearchResultsScreenState
               ],
             ),
           ),
-          const SizedBox(height: kMangaCardTitleGap),
-          Flexible(
-            child: Text(
-              item.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: dark
-                    ? Colors.white
-                    : Theme.of(context).colorScheme.onSurface,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                height: 1.2,
-              ),
+          const SizedBox(height: 6),
+          Text(
+            item.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: const Color(0xFFE0E0E0),
+              fontSize: titleFontSize,
+              fontWeight: FontWeight.w400,
+              height: 1.2,
             ),
           ),
         ],

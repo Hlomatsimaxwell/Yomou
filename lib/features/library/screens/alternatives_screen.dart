@@ -24,11 +24,12 @@ enum _AltSort { best, chapters, closest, priority }
 
 typedef _Row = ({AltSource alt, AltMangaHit hit});
 
-const _lavender = Color(0xFF9F7AEA);
-const _cardLightBg = Color(0xFFFFFFFF);
-const _screenLightBg = Color(0xFFF8F9FA);
-const _titleLight = Color(0xFF212121);
-const _metaLight = Color(0xFF757575);
+const _bg = Color(0xFF000000);
+const _cardBorder = Color(0xFF3D3D3D);
+const _chipBorder = Color(0xFF5A5A5A);
+const _subtle = Color(0xFFBDBDBD);
+const _subtitle = Color(0xFFE0E0E0);
+const _progressTrack = Color(0xFF2E2E2E);
 
 /// Kotatsu-style "Alternatives": search the same work across every configured
 /// source, compare chapter counts, and migrate progress onto a new source copy.
@@ -243,6 +244,10 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
     return '${query.trim().toLowerCase()}|${ids.join(',')}';
   }
 
+  int _sourcesWithResults(List<AltSearchRow> rows) {
+    return rows.map((r) => r.alt.id).toSet().length;
+  }
+
   void _syncSearch({bool force = false}) {
     final configured = ref.read(configuredAltSourcesProvider);
     final queried = _sourcesToQuery(configured);
@@ -271,9 +276,6 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final bg = dark ? Theme.of(context).scaffoldBackgroundColor : _screenLightBg;
-
     final configured = ref.watch(configuredAltSourcesProvider);
     final queried = _sourcesToQuery(configured);
     final search = ref.watch(alternativesSearchProvider);
@@ -289,85 +291,193 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
       });
     }
 
-    final rows = search.rows;
-    final stillLoading = search.running ? (search.totalSources - search.completedSources) : 0;
-    final withResults = <String>{for (final r in rows) r.alt.id}.length;
+    final rows = _filtered(search.rows);
+    final withResults = _sourcesWithResults(search.rows);
+    final stillLoading = search.totalSources - search.completedSources;
+    final totalSources =
+        search.totalSources == 0 ? queried.length : search.totalSources;
 
     return Scaffold(
-      backgroundColor: bg,
+      backgroundColor: _bg,
       appBar: AppBar(
-        backgroundColor: bg,
+        centerTitle: true,
+        backgroundColor: _bg,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        titleSpacing: 16,
+        toolbarHeight: 68,
+        leading: IconButton(
+          icon: const Icon(MdiIcons.arrowLeft, color: Colors.white),
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
         title: _searchActive
-            ? _buildSearchField(l, dark)
+            ? _buildSearchField(l)
             : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                     l.alternatives,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: dark ? Colors.white : _titleLight,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  if (widget.currentSourceName != null)
-                    Text(
-                      _subtitle(l),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: dark ? Colors.white60 : _metaLight,
+                  if (_subtitleText(l).isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        _subtitleText(l),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: _subtitle,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
+                  const SizedBox(height: 12),
                 ],
               ),
         actions: [
-          if (!_searchActive)
-            IconButton(
-              icon: Icon(
-                MdiIcons.magnify,
-                color: dark ? Colors.white : _titleLight,
+          if (_searchActive)
+            TextButton(
+              onPressed: () {
+                _searchFocus.unfocus();
+                setState(() => _searchActive = false);
+              },
+              child: Text(
+                l.cancel,
+                style: const TextStyle(color: Colors.white),
               ),
+            )
+          else
+            IconButton(
+              icon: const Icon(MdiIcons.magnify, color: Colors.white, size: 24),
               onPressed: _activateSearch,
             ),
           IconButton(
-            icon: Icon(
-              MdiIcons.filterVariant,
-              color: dark ? Colors.white : _titleLight,
-            ),
+            icon: const Icon(MdiIcons.filterOutline, color: Colors.white, size: 24),
             onPressed: () => _showFilterSheet(l),
           ),
           const SizedBox(width: 4),
         ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(3),
+          child: search.running
+              ? LinearProgressIndicator(
+                  minHeight: 3,
+                  value: totalSources > 0
+                      ? (search.completedSources / totalSources).clamp(0.0, 1.0)
+                      : null,
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    Theme.of(context).colorScheme.primary,
+                  ),
+                  backgroundColor: _progressTrack,
+                )
+              : const SizedBox(height: 3),
+        ),
       ),
       body: Column(
         children: [
-          _buildFilterBar(l, dark, withResults, search.totalSources == 0 ? queried.length : search.totalSources),
+          _buildFilterBar(l, withResults, totalSources, search.running),
           Expanded(
-            child: _buildContent(l, dark, rows, stillLoading),
+            child: _buildContent(l, rows, stillLoading),
           ),
-          if (search.running) _FooterSpinner(dark: dark),
         ],
       ),
     );
   }
 
-  String _subtitle(AppLocalizations l) {
+  String _subtitleText(AppLocalizations l) {
     final parts = <String>[
       if (widget.currentSourceName != null && widget.currentSourceName!.isNotEmpty)
         widget.currentSourceName!,
-      if (widget.currentSourceLanguage != null && widget.currentSourceLanguage!.isNotEmpty)
-        widget.currentSourceLanguage!,
+      if (_languageCode(widget.currentSourceLanguage).isNotEmpty)
+        _languageCode(widget.currentSourceLanguage),
       if (widget.originalTotal > 0) l.chaptersCount(widget.originalTotal),
     ];
-    return parts.join(' · ');
+    return parts.join(' • ');
   }
 
-  Widget _buildSearchField(AppLocalizations l, bool dark) {
+  String _languageCode(String? raw) {
+    final value = (raw ?? '').trim();
+    if (value.isEmpty) return '';
+    // Source rows may contain "Manga, Manhwa, Manhua, English" etc.
+    final tokens = value
+        .split(RegExp(r'[,/|]'))
+        .map((t) => t.trim())
+        .where((t) => t.isNotEmpty)
+        .toList();
+    const typeTokens = {
+      'manga', 'manhwa', 'manhua', 'comic', 'novel', 'webtoon', 'doujinshi'
+    };
+    String? lang;
+    for (final t in tokens) {
+      if (!typeTokens.contains(t.toLowerCase())) {
+        lang = t;
+        break;
+      }
+    }
+    lang ??= tokens.first;
+    final lower = lang.toLowerCase();
+    const map = {
+      'english': 'EN',
+      'en': 'EN',
+      'japanese': 'JA',
+      'ja': 'JA',
+      'korean': 'KO',
+      'ko': 'KO',
+      'chinese': 'ZH',
+      'zh': 'ZH',
+      'spanish': 'ES',
+      'es': 'ES',
+      'french': 'FR',
+      'fr': 'FR',
+      'portuguese': 'PT',
+      'pt': 'PT',
+      'russian': 'RU',
+      'ru': 'RU',
+      'indonesian': 'ID',
+      'id': 'ID',
+      'thai': 'TH',
+      'th': 'TH',
+      'vietnamese': 'VI',
+      'vi': 'VI',
+      'arabic': 'AR',
+      'ar': 'AR',
+      'turkish': 'TR',
+      'tr': 'TR',
+      'italian': 'IT',
+      'it': 'IT',
+      'german': 'DE',
+      'de': 'DE',
+      'polish': 'PL',
+      'pl': 'PL',
+      'all': 'ALL',
+      'multi': 'MULTI',
+    };
+    if (map.containsKey(lower)) return map[lower]!;
+    if (lang.length <= 3) return lang.toUpperCase();
+    return lang.length <= 4 ? lang.toUpperCase() : lang.substring(0, 2).toUpperCase();
+  }
+
+  String _sortLabel(AppLocalizations l) {
+    switch (_sort) {
+      case _AltSort.best:
+        return l.altSortBest;
+      case _AltSort.chapters:
+        return l.altSortMostChapters;
+      case _AltSort.closest:
+        return l.altSortClosest;
+      case _AltSort.priority:
+        return l.altSortPriority;
+    }
+  }
+
+  Widget _buildSearchField(AppLocalizations l) {
     return Row(
       children: [
         Expanded(
@@ -381,16 +491,16 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
               setState(() => _searchActive = false);
             },
             textInputAction: TextInputAction.search,
-            style: TextStyle(
-              color: dark ? Colors.white : _titleLight,
+            style: const TextStyle(
+              color: Colors.white,
               fontSize: 16,
               fontWeight: FontWeight.w500,
             ),
-            cursorColor: _lavender,
+            cursorColor: Colors.white,
             decoration: InputDecoration(
               hintText: l.searchManga,
-              hintStyle: TextStyle(
-                color: dark ? Colors.white30 : const Color(0xFF9E9E9E),
+              hintStyle: const TextStyle(
+                color: Color(0xFF9E9E9E),
                 fontSize: 16,
                 fontWeight: FontWeight.w500,
               ),
@@ -401,11 +511,7 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
         ),
         if (_searchController.text.isNotEmpty)
           IconButton(
-            icon: Icon(
-              MdiIcons.close,
-              size: 20,
-              color: dark ? Colors.white70 : _metaLight,
-            ),
+            icon: const Icon(MdiIcons.close, size: 20, color: Colors.white70),
             onPressed: _clearSearch,
           ),
       ],
@@ -414,51 +520,38 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
 
   Widget _buildFilterBar(
     AppLocalizations l,
-    bool dark,
     int withResults,
     int totalSources,
+    bool running,
   ) {
+    final query = _searchController.text.trim();
     return SizedBox(
+      width: double.infinity,
       height: 48,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: _activateSearch,
-            child: Container(
-              constraints: const BoxConstraints(maxWidth: 280),
-              height: 32,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: dark ? amoled(context, 0xFF2C2C2E) : const Color(0xFFF1F3F4),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: dark ? Colors.white12 : const Color(0xFFE0E0E0),
-                ),
-              ),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.start,
+            children: [
+            _FilterChipButton(
+              onTap: _activateSearch,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    MdiIcons.magnify,
-                    size: 15,
-                    color: dark ? Colors.white60 : _metaLight,
-                  ),
+                  const Icon(MdiIcons.magnify, size: 16, color: Colors.white),
                   const SizedBox(width: 6),
-                  Flexible(
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 180),
                     child: Text(
-                      _searchController.text.trim().isEmpty
-                          ? l.searchManga
-                          : _searchController.text.trim(),
+                      query.isEmpty ? l.searchManga : query,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: _searchController.text.trim().isEmpty
-                            ? (dark ? Colors.white38 : const Color(0xFF9E9E9E))
-                            : (dark ? Colors.white : _titleLight),
+                        color: query.isEmpty ? _subtle : Colors.white,
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                       ),
@@ -467,83 +560,98 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
                 ],
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: dark ? amoled(context, 0xFF2C2C2E) : const Color(0xFFF1F3F4),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: dark ? Colors.white24 : const Color(0xFFE0E0E0),
-                ),
-              ),
-              child: Text(
-                l.altSourcesCount(withResults, totalSources),
-                style: TextStyle(
-                  color: dark ? Colors.white70 : _metaLight,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
+            const SizedBox(width: 8),
+            _FilterChipButton(
+              onTap: null,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (running)
+                    const SizedBox(
+                      width: 12,
+                      height: 12,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.8,
+                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                        backgroundColor: _progressTrack,
+                      ),
+                    )
+                  else
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  const SizedBox(width: 8),
+                  Text(
+                    l.altSourcesCount(withResults, totalSources),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Center(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(18),
+            const SizedBox(width: 8),
+            _FilterChipButton(
               onTap: () {
                 setState(() => _showOnlyEnabled = !_showOnlyEnabled);
                 _syncSearch(force: true);
               },
-              child: Container(
-                height: 32,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: _showOnlyEnabled
-                      ? _lavender.withValues(alpha: 0.14)
-                      : (dark ? amoled(context, 0xFF2C2C2E) : const Color(0xFFF1F3F4)),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: _showOnlyEnabled ? _lavender : (dark ? Colors.white24 : const Color(0xFFE0E0E0)),
+              selected: _showOnlyEnabled,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    MdiIcons.layersOutline,
+                    size: 15,
+                    color: _showOnlyEnabled ? Colors.white : _subtle,
                   ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _showOnlyEnabled
-                          ? MdiIcons.checkboxBlankCircle
-                          : MdiIcons.checkboxBlankCircleOutline,
-                      size: 15,
-                      color: _lavender,
+                  const SizedBox(width: 6),
+                  Text(
+                    l.altEnabledSources,
+                    style: TextStyle(
+                      color: _showOnlyEnabled ? Colors.white : _subtle,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                     ),
-                    const SizedBox(width: 5),
-                    Text(
-                      l.altEnabledSources,
-                      style: const TextStyle(
-                        color: _lavender,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-          ),
-        ],
+            const SizedBox(width: 8),
+            _FilterChipButton(
+              onTap: () => _showFilterSheet(l),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(MdiIcons.sort, size: 15, color: Colors.white),
+                  const SizedBox(width: 6),
+                  Text(
+                    _sortLabel(l),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
-    );
+    ),
+  );
   }
 
   Widget _buildContent(
     AppLocalizations l,
-    bool dark,
     List<_Row> rows,
     int stillLoading,
   ) {
@@ -555,7 +663,7 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
         child: Center(
           child: Text(
             l.searchManga,
-            style: TextStyle(color: dark ? Colors.white38 : const Color(0xFF9E9E9E)),
+            style: const TextStyle(color: _subtle),
           ),
         ),
       );
@@ -573,8 +681,8 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
     }
 
     return RefreshIndicator(
-      color: dark ? Colors.white : _metaLight,
-      backgroundColor: dark ? amoled(context, 0xFF2C2C2E) : Colors.white,
+      color: Colors.white,
+      backgroundColor: const Color(0xFF1A1A1A),
       onRefresh: _refresh,
       child: LayoutBuilder(
         builder: (context, constraints) => candidates.isEmpty
@@ -583,137 +691,113 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
                 child: SizedBox(height: constraints.maxHeight),
               )
             : ListView.separated(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+                padding: EdgeInsets.fromLTRB(
+                  8,
+                  4,
+                  8,
+                  16 + MediaQuery.paddingOf(context).bottom,
+                ),
                 itemCount: candidates.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 14),
-                itemBuilder: (context, index) =>
-                    _buildItem(l, dark, candidates[index]),
+                separatorBuilder: (context, index) =>
+                    const SizedBox(height: 14),
+                itemBuilder: (context, index) => _buildItem(l, candidates[index]),
               ),
       ),
     );
   }
 
-  Widget _buildItem(
-    AppLocalizations l,
-    bool dark,
-    AltSearchRow row,
-  ) {
+  Widget _buildItem(AppLocalizations l, AltSearchRow row) {
     final hit = row.hit;
     final total = hit.totalChapters;
-
     final preferred = _preferredSourceId == hit.manga.sourceId;
 
     return Container(
-      padding: const EdgeInsets.all(12),
+      height: 162,
       decoration: BoxDecoration(
-        color: dark ? amoled(context, 0xFF232326) : _cardLightBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: preferred
-              ? const Color(0xFF7C4DFF)
-              : dark ? Colors.white12 : const Color(0xFFE0E0E0),
-          width: preferred ? 2 : 1,
-        ),
+        color: _bg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _cardBorder),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: hit.manga.coverUrl.isEmpty
-                ? const _AltCoverPlaceholder(width: 56, height: 76)
-                : SafeNetworkImage(
-                    imageUrl: hit.manga.coverUrl,
-                    width: 56,
-                    height: 76,
-                    fit: BoxFit.cover,
-                    errorWidget: (_, _, _) =>
-                        const _AltCoverPlaceholder(width: 56, height: 76),
-                  ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  hit.manga.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: dark ? Colors.white : _titleLight,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    height: 1.25,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                if (total != null)
-                  _ChapterCountRow(
-                    total: total,
-                    original: widget.originalTotal,
-                    dark: dark,
-                  ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    _SourcePill(alt: row.alt, dark: dark),
-                    if (preferred)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF7C4DFF).withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          'PREFERRED',
-                          style: TextStyle(
-                            color: dark
-                                ? Colors.white
-                                : const Color(0xFF7C4DFF),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 6, 8),
+            child: SizedBox(
+              width: 86,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: hit.manga.coverUrl.isEmpty
+                    ? const _AltCoverPlaceholder(width: 86, height: double.infinity)
+                    : SafeNetworkImage(
+                        imageUrl: hit.manga.coverUrl,
+                        width: 86,
+                        height: double.infinity,
+                        fit: BoxFit.cover,
+                        errorWidget: (_, _, _) => const _AltCoverPlaceholder(
+                          width: 86,
+                          height: double.infinity,
                         ),
                       ),
-                  ],
-                ),
-              ],
+              ),
             ),
           ),
-          const SizedBox(width: 8),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _ReplaceButton(dark: dark, onTap: () => _showMigrationDialog(l, row)),
-              const SizedBox(height: 6),
-              IconButton(
-                tooltip: _preferredSourceId == hit.manga.sourceId
-                    ? 'Preferred source'
-                    : 'Pin as preferred',
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-                iconSize: 18,
-                icon: Icon(
-                  _preferredSourceId == hit.manga.sourceId
-                      ? MdiIcons.pin
-                      : MdiIcons.pinOutline,
-                  color: _preferredSourceId == hit.manga.sourceId
-                      ? const Color(0xFF7C4DFF)
-                      : dark
-                          ? Colors.white54
-                          : Colors.black45,
-                ),
-                onPressed: () =>
-                    _togglePreferredSource(hit.manga.sourceId),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 12, 12, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    hit.manga.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      height: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  if (total != null)
+                    _ChapterCountRow(total: total, original: widget.originalTotal)
+                  else
+                    const Text(
+                      'Unknown chapters',
+                      style: TextStyle(
+                        color: _subtle,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  _SourcePill(alt: row.alt),
+                  const Spacer(),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      IconButton(
+                        tooltip: preferred ? 'Preferred source' : 'Pin as preferred',
+                        visualDensity: VisualDensity.compact,
+                        constraints:
+                            const BoxConstraints.tightFor(width: 34, height: 34),
+                        padding: EdgeInsets.zero,
+                        iconSize: 20,
+                        icon: Icon(
+                          preferred ? MdiIcons.pin : MdiIcons.pinOutline,
+                          color: preferred ? Colors.white : _subtle,
+                        ),
+                        onPressed: () => _togglePreferredSource(hit.manga.sourceId),
+                      ),
+                      const SizedBox(width: 8),
+                      _ReplaceButton(onTap: () => _showMigrationDialog(l, row)),
+                    ],
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ],
       ),
@@ -721,16 +805,18 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
   }
 
   void _showMigrationDialog(AppLocalizations l, AltSearchRow row) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final textColor = dark ? Colors.white : _titleLight;
-    final primary = const Color(0xFF7C4DFF);
+    const textColor = Colors.white;
+    const primary = Colors.white;
 
     showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: dark ? amoled(context, 0xFF2C2C2E) : Colors.white,
+        backgroundColor: const Color(0xFF141414),
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: const BorderSide(color: _cardBorder),
+        ),
         contentPadding: const EdgeInsets.fromLTRB(24, 28, 24, 12),
         actionsPadding: const EdgeInsets.only(right: 16, bottom: 12),
         content: Column(
@@ -740,15 +826,16 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
               width: 64,
               height: 64,
               decoration: BoxDecoration(
-                color: primary.withValues(alpha: 0.12),
+                color: Colors.white.withValues(alpha: 0.08),
                 shape: BoxShape.circle,
+                border: Border.all(color: _cardBorder),
               ),
-              child: Icon(MdiIcons.swapHorizontal, color: primary, size: 36),
+              child: const Icon(MdiIcons.swapHorizontal, color: Colors.white, size: 36),
             ),
             const SizedBox(height: 16),
             Text(
               l.altMigrateTitle,
-              style: TextStyle(
+              style: const TextStyle(
                 color: textColor,
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -763,8 +850,8 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
                 row.alt.name,
               ),
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: dark ? Colors.white60 : _metaLight,
+              style: const TextStyle(
+                color: _subtle,
                 fontSize: 14,
                 height: 1.5,
               ),
@@ -774,13 +861,13 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l.cancel, style: TextStyle(color: textColor)),
+            child: Text(l.cancel, style: const TextStyle(color: _subtle)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(
               l.altMigrate,
-              style: TextStyle(color: primary, fontWeight: FontWeight.bold),
+              style: const TextStyle(color: primary, fontWeight: FontWeight.bold),
             ),
           ),
         ],
@@ -798,7 +885,7 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
       builder: (ctx) => const Center(
         child: CircularProgressIndicator(
           strokeWidth: 2.5,
-          color: _lavender,
+          color: Colors.white,
         ),
       ),
     );
@@ -840,10 +927,9 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
   }
 
   void _showFilterSheet(AppLocalizations l) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: dark ? amoled(context, 0xFF2E2E33) : Colors.white,
+      backgroundColor: amoled(context, 0xFF111111),
       // The rows already scroll, so this one cannot overflow -- but without
       // this the sheet is still capped at about 9/16 of the viewport, which in
       // landscape leaves a usable but needlessly cramped panel.
@@ -867,7 +953,9 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
             // also carries the reader's content preferences the way its
             // source filtering does.
             final rows = ref.read(visibleSourceRowsProvider).toList();
-            final textColor = dark ? Colors.white : _titleLight;
+            final accent = Theme.of(context).colorScheme.primary;
+            final onAccent = Theme.of(context).colorScheme.onPrimary;
+            const textColor = Colors.white;
             return SafeArea(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -878,7 +966,7 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
                       width: 36,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: dark ? Colors.white38 : const Color(0xFFBDBDBD),
+                        color: Colors.white38,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -930,7 +1018,8 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            activeColor: _lavender,
+                            activeColor: accent,
+                            checkColor: onAccent,
                             dense: true,
                           ),
                           for (final row in rows)
@@ -962,13 +1051,12 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
                               subtitle: Text(
                                 row['language'] as String? ?? '',
                                 style: TextStyle(
-                                  color: dark
-                                      ? Colors.white38
-                                      : const Color(0xFF9E9E9E),
+                                  color: Colors.white54,
                                   fontSize: 12,
                                 ),
                               ),
-                              activeColor: _lavender,
+                              activeColor: accent,
+                            checkColor: onAccent,
                               dense: true,
                             ),
                           const SizedBox(height: 8),
@@ -981,30 +1069,10 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            _buildSortRow(
-                              ctx,
-                              _AltSort.best,
-                              l.altSortBest,
-                              dark,
-                            ),
-                            _buildSortRow(
-                              ctx,
-                              _AltSort.chapters,
-                              l.altSortMostChapters,
-                              dark,
-                            ),
-                            _buildSortRow(
-                              ctx,
-                              _AltSort.closest,
-                              l.altSortClosest,
-                              dark,
-                            ),
-                            _buildSortRow(
-                              ctx,
-                              _AltSort.priority,
-                              l.altSortPriority,
-                              dark,
-                            ),
+                            _buildSortRow(ctx, _AltSort.best, l.altSortBest),
+                            _buildSortRow(ctx, _AltSort.chapters, l.altSortMostChapters),
+                            _buildSortRow(ctx, _AltSort.closest, l.altSortClosest),
+                            _buildSortRow(ctx, _AltSort.priority, l.altSortPriority),
                             const SizedBox(height: 8),
                             ListTile(
                               leading: Icon(
@@ -1020,9 +1088,7 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
                               ),
                               trailing: Icon(
                                 MdiIcons.chevronRight,
-                                color: dark
-                                    ? Colors.white60
-                                    : const Color(0xFF9E9E9E),
+                                color: _subtle,
                               ),
                               onTap: () => setSheet(() => showSources = true),
                             ),
@@ -1037,7 +1103,8 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
                                   fontSize: 14,
                                 ),
                               ),
-                              activeColor: _lavender,
+                              activeColor: accent,
+                            checkColor: onAccent,
                               dense: true,
                             ),
                             CheckboxListTile(
@@ -1051,7 +1118,8 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
                                   fontSize: 14,
                                 ),
                               ),
-                              activeColor: _lavender,
+                              activeColor: accent,
+                            checkColor: onAccent,
                               dense: true,
                             ),
                             const SizedBox(height: 8),
@@ -1072,7 +1140,6 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
     BuildContext ctx,
     _AltSort value,
     String label,
-    bool dark,
   ) {
     final selected = _sort == value;
     final primary = const Color(0xFF7C4DFF);
@@ -1080,13 +1147,13 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
       dense: true,
       leading: Icon(
         selected ? MdiIcons.checkboxBlankCircle : MdiIcons.radioboxBlank,
-        color: selected ? primary : (dark ? Colors.white38 : const Color(0xFF9E9E9E)),
+        color: selected ? primary : Colors.white38,
         size: 20,
       ),
       title: Text(
         label,
         style: TextStyle(
-          color: dark ? Colors.white : _titleLight,
+          color: Colors.white,
           fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
         ),
       ),
@@ -1101,46 +1168,34 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> {
 class _ChapterCountRow extends StatelessWidget {
   final int total;
   final int original;
-  final bool dark;
 
-  const _ChapterCountRow({
-    required this.total,
-    required this.original,
-    required this.dark,
-  });
+  const _ChapterCountRow({required this.total, required this.original});
 
   @override
   Widget build(BuildContext context) {
     final delta = original > 0 ? total - original : 0;
-    final Widget marker;
-    if (delta > 0) {
-      marker = Text(
-        '▲ +$delta',
-        style: const TextStyle(color: Color(0xFF2E7D32), fontSize: 12, fontWeight: FontWeight.w700),
-      );
-    } else if (delta < 0) {
-      marker = Text(
-        '▼ $delta',
-        style: const TextStyle(color: Color(0xFFD32F2F), fontSize: 12, fontWeight: FontWeight.w700),
-      );
-    } else {
-      marker = Text(
-        '—',
-        style: TextStyle(color: dark ? Colors.white38 : const Color(0xFFBDBDBD), fontSize: 12),
-      );
-    }
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           AppLocalizations.of(context).chaptersCount(total),
-          style: TextStyle(
-            color: dark ? Colors.white60 : const Color(0xFF757575),
+          style: const TextStyle(
+            color: _subtle,
             fontSize: 12,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w400,
           ),
         ),
-        const SizedBox(width: 6),
-        marker,
+        if (delta != 0) ...[
+          const SizedBox(width: 6),
+          Text(
+            delta > 0 ? '▲ +$delta' : '▼ $delta',
+            style: TextStyle(
+              color: delta > 0 ? const Color(0xFF7EC87E) : const Color(0xFFD97A7A),
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -1148,43 +1203,50 @@ class _ChapterCountRow extends StatelessWidget {
 
 class _SourcePill extends StatelessWidget {
   final AltSource alt;
-  final bool dark;
 
-  const _SourcePill({required this.alt, required this.dark});
+  const _SourcePill({required this.alt});
+
+  String _displayName(String name) {
+    final stripped = name.replaceAll(RegExp(r'\s*\([^)]*\)\s*'), ' ').trim();
+    return stripped.isEmpty ? name.trim() : stripped;
+  }
 
   @override
   Widget build(BuildContext context) {
     final iconUrl = alt.source.iconUrl;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: dark ? Colors.white38 : Colors.black38),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: _chipBorder),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Same universal plate as the sources list, downsized for an inline
-          // chip (still a rounded square with the letter fallback).
-          SourceIcon(
-            name: alt.name,
-            iconUrl: iconUrl,
-            siteUrl: alt.source.websiteUrl,
-            size: 14,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: ColoredBox(
+              color: const Color(0xFF1A1A1A),
+              child: SourceIcon(
+                name: alt.name,
+                iconUrl: iconUrl,
+                siteUrl: alt.source.websiteUrl,
+                size: 18,
+              ),
+            ),
           ),
-          const SizedBox(width: 6),
-          Flexible(
+          const SizedBox(width: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 180),
             child: Text(
-              '${alt.name} (${alt.language.isNotEmpty ? alt.language : '?'})',
-              maxLines: 2,
+              _displayName(alt.name),
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: dark ? Colors.white60 : const Color(0xFF757575),
-                fontSize: 11,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
-                height: 1.25,
               ),
             ),
           ),
@@ -1205,47 +1267,48 @@ class _AltCoverPlaceholder extends StatelessWidget {
     return Container(
       width: width,
       height: height,
-      decoration: const BoxDecoration(color: Color(0xFFE0E0E0)),
+      color: const Color(0xFF1A1A1A),
+      alignment: Alignment.center,
       child: const Icon(
         MdiIcons.bookOutline,
-        color: Colors.white,
-        size: 26,
+        color: Colors.white54,
+        size: 28,
       ),
     );
   }
 }
 
 class _ReplaceButton extends StatelessWidget {
-  final bool dark;
   final VoidCallback onTap;
 
-  const _ReplaceButton({required this.dark, required this.onTap});
+  const _ReplaceButton({required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final fg = dark ? Colors.white70 : const Color(0xFF616161);
-    final border = dark ? Colors.white24 : const Color(0xFFBDBDBD);
+    final scheme = Theme.of(context).colorScheme;
+    final bg = Color.alphaBlend(
+      const Color(0xFF2A1A00).withValues(alpha: 0.22),
+      scheme.primary,
+    );
+    final fg = Color.alphaBlend(Colors.white.withValues(alpha: 0.10), scheme.onPrimary);
     return Material(
-      color: Colors.transparent,
+      color: bg,
+      borderRadius: BorderRadius.circular(24),
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(24),
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: border),
-          ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(MdiIcons.swapHorizontal, size: 14, color: fg),
-              const SizedBox(width: 5),
+              Icon(Icons.copy_all_rounded, size: 18, color: fg),
+              const SizedBox(width: 8),
               Text(
                 AppLocalizations.of(context).altReplace,
                 style: TextStyle(
                   color: fg,
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -1257,28 +1320,33 @@ class _ReplaceButton extends StatelessWidget {
   }
 }
 
-class _FooterSpinner extends StatelessWidget {
-  final bool dark;
+class _FilterChipButton extends StatelessWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final bool selected;
 
-  const _FooterSpinner({required this.dark});
+  const _FilterChipButton({
+    required this.child,
+    required this.onTap,
+    this.selected = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 2, bottom: 18),
-      child: Center(
-        child: SizedBox(
-          width: 22,
-          height: 22,
-          child: CircularProgressIndicator(
-            strokeWidth: 2.5,
-            color: _lavender,
-            backgroundColor: dark
-                ? Colors.white.withValues(alpha: 0.15)
-                : const Color(0xFFE0E0E0),
-          ),
-        ),
+    final body = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: selected ? const Color(0xFF141414) : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: selected ? const Color(0xFF8A8A8A) : _chipBorder),
       ),
+      child: child,
+    );
+    if (onTap == null) return body;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: body,
     );
   }
 }
