@@ -324,7 +324,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         titleWidget: titleWidget,
         actions: [searchAction],
       ),
-      body: CappedContentWidth(child: _buildCategoryList(categories)),
+      body: _buildCategoryList(categories),
     );
   }
 
@@ -520,16 +520,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           Divider(
             height: 1,
             thickness: 1,
-            // Dimmer than the theme's outline so the sections read as one
-            // surface rather than as a stack of boxed cards.
-            color: color.outlineVariant.withValues(alpha: 0.4),
+            indent: 0,
+            endIndent: 0,
+            color: Theme.of(context).brightness == Brightness.dark
+                ? const Color(0xFF1F1F1F)
+                : Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.45),
           ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
           child: Text(
             title,
             style: TextStyle(
-              fontSize: 14,
+              fontSize: 12,
               fontWeight: FontWeight.w500,
               color: color.primary,
             ),
@@ -552,9 +554,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final foreground = !enabled
         ? (dark ? Colors.white38 : Colors.black38)
         : (selected ? accent : null);
+    final subtitleColor = foreground ??
+        (dark ? const Color(0xFFBDBDBD) : const Color(0xFF6B6B6B));
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: Material(
         // A filled container rather than a translucent wash over the sidebar:
         // with the detail pane now carrying its own tint, the selection has to
@@ -570,11 +574,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           onTap: onTap,
           borderRadius: BorderRadius.circular(10),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(right: 12),
+                  padding: const EdgeInsets.only(right: 24),
                   child: KotatsuIcon(category.icon, size: 24, color: foreground),
                 ),
                 Expanded(
@@ -584,27 +589,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       Text(
                         category.title,
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: 14,
                           // Only the current row is bold, so the eye can find
                           // it in a column where every row is a 15pt label.
                           fontWeight: selected
                               ? FontWeight.w700
                               : FontWeight.w500,
-                          color: foreground,
+                          color: foreground ?? (dark ? Colors.white : const Color(0xFF1C1B1F)),
                         ),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          category.subtitle,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.25,
-                            color: foreground ??
-                                (dark ? Colors.white54 : const Color(0xFF49454F)),
-                          ),
+                      const SizedBox(height: 3),
+                      Text(
+                        category.subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.25,
+                          color: subtitleColor,
                         ),
                       ),
                     ],

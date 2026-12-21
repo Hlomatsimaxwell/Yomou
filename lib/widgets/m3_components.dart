@@ -387,8 +387,8 @@ class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// level with the group labels, which left the name of the screen looking
   /// like one more section in it.
   static const TextStyle titleStyle = TextStyle(
-    fontSize: 20,
-    fontWeight: FontWeight.w600,
+    fontSize: 18,
+    fontWeight: FontWeight.w500,
   );
 
   /// The column's own content margin: a `ListTile`'s start padding, and what a
