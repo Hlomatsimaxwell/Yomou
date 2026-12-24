@@ -57,6 +57,9 @@ class ReadingStatsOverview {
     required this.lastSevenDays,
     required this.dailyAverageMinutes,
     required this.range,
+    this.pagesRead,
+    this.sessions,
+    this.averageSessionMinutes,
   });
 
   final List<ReadingStatSlice> slices;
@@ -70,6 +73,13 @@ class ReadingStatsOverview {
   final List<int> lastSevenDays;
   final int dailyAverageMinutes;
   final StatsTimeRange range;
+
+  /// Populated only when the range contains imported reading sessions
+  /// (Kotatsu backups). Null means Yomou has no measured data for these
+  /// metrics and the UI shows an honest placeholder.
+  final int? pagesRead;
+  final int? sessions;
+  final int? averageSessionMinutes;
 
   int get seriesCount => slices.length;
 
@@ -119,6 +129,7 @@ final readingStatisticsProvider =
       : _dayKey(today.subtract(Duration(days: span)));
 
   final measured = await DatabaseHelper.instance.getReadingTime();
+  final sessionRows = await DatabaseHelper.instance.getReadingSessions();
   final progress = await DatabaseHelper.instance.getAllReadingProgress();
 
   final favoriteIds = favoritesOnly
@@ -127,15 +138,59 @@ final readingStatisticsProvider =
   bool allowed(String mangaId) =>
       favoriteIds == null || favoriteIds.contains(mangaId);
 
+  // Aggregate imported sessions by (manga, day). They take precedence over
+  // `reading_time` for the same pair so restoring a backup never double-counts
+  // reading minutes.
+  final sessionAgg = <String,
+      ({String mangaId, String day, int durationMs, int pages, int count})>{};
+  for (final row in sessionRows) {
+    final mangaId = (row['mangaId'] ?? '').toString();
+    final startedAt = (row['startedAt'] as num?)?.toInt();
+    if (mangaId.isEmpty || startedAt == null || !allowed(mangaId)) continue;
+    final day = _dayKey(DateTime.fromMillisecondsSinceEpoch(startedAt));
+    if (day.compareTo(todayKey) > 0) continue;
+    final key = '$mangaId|$day';
+    final durationMs = (row['durationMs'] as num?)?.toInt() ?? 0;
+    final pages = (row['pages'] as num?)?.toInt() ?? 0;
+    final prev = sessionAgg[key];
+    sessionAgg[key] = (
+      mangaId: mangaId,
+      day: day,
+      durationMs: (prev?.durationMs ?? 0) + durationMs,
+      pages: (prev?.pages ?? 0) + pages,
+      count: (prev?.count ?? 0) + 1,
+    );
+  }
+
   ({
     Map<String, int> byManga,
     Map<String, int> byDay,
-    Map<String, Set<String>> chaptersByManga
+    Map<String, Set<String>> chaptersByManga,
+    int sessions,
+    int pages,
+    int sessionDurationMs,
   }) accumulate(String? fromKey, String? toKey) {
     final byManga = <String, int>{};
     final byDay = <String, int>{};
     final chaptersByManga = <String, Set<String>>{};
     final measuredPairs = <String>{};
+    var sessions = 0;
+    var pages = 0;
+    var sessionDurationMs = 0;
+
+    for (final s in sessionAgg.values) {
+      if (fromKey != null && s.day.compareTo(fromKey) < 0) continue;
+      if (toKey != null && s.day.compareTo(toKey) > 0) continue;
+      sessions += s.count;
+      pages += s.pages;
+      sessionDurationMs += s.durationMs;
+      final pair = '${s.mangaId}|${s.day}';
+      measuredPairs.add(pair);
+      final minutes = (s.durationMs / 60000.0).round();
+      if (minutes <= 0) continue;
+      byManga[s.mangaId] = (byManga[s.mangaId] ?? 0) + minutes;
+      byDay[s.day] = (byDay[s.day] ?? 0) + minutes;
+    }
 
     for (final row in measured) {
       final mangaId = (row['mangaId'] ?? '').toString();
@@ -144,8 +199,10 @@ final readingStatisticsProvider =
       if (fromKey != null && day.compareTo(fromKey) < 0) continue;
       if (toKey != null && day.compareTo(toKey) > 0) continue;
       if (!allowed(mangaId)) continue;
+      final pair = '$mangaId|$day';
+      if (measuredPairs.contains(pair)) continue;
       final minutes = ((row['minutes'] as num?) ?? 0).toInt();
-      measuredPairs.add('$mangaId|$day');
+      measuredPairs.add(pair);
       byManga[mangaId] = (byManga[mangaId] ?? 0) + minutes;
       byDay[day] = (byDay[day] ?? 0) + minutes;
     }
@@ -172,7 +229,10 @@ final readingStatisticsProvider =
     return (
       byManga: byManga,
       byDay: byDay,
-      chaptersByManga: chaptersByManga
+      chaptersByManga: chaptersByManga,
+      sessions: sessions,
+      pages: pages,
+      sessionDurationMs: sessionDurationMs,
     );
   }
 
@@ -278,6 +338,11 @@ final readingStatisticsProvider =
     lastSevenDays: lastSevenDays,
     dailyAverageMinutes: dailyAverageMinutes,
     range: range,
+    pagesRead: current.sessions > 0 ? current.pages : null,
+    sessions: current.sessions > 0 ? current.sessions : null,
+    averageSessionMinutes: current.sessions > 0
+        ? (current.sessionDurationMs / 60000.0 / current.sessions).round()
+        : null,
   );
 });
 

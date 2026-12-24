@@ -14,11 +14,12 @@ import 'package:yomou/core/backup/tachiyomi_backup.dart';
 /// what the Tachiyomi path already maps, so import and export reuse those
 /// conventions instead of inventing a parallel format.
 ///
-/// Import produces the same [TachiyomiImportResult] the Tachiyomi/Mihon path
-/// produces, so the title-scan resolver ([resolveTachiyomiMissing]), the
-/// database apply step, the results screen and the "remove unreadable entries"
-/// cleanup all work unchanged. Titles whose Kotatsu source Yomou ships are
-/// bound directly from the canonical url; the rest are searched for by title.
+/// Import produces a [KotatsuImportResult] (a [TachiyomiImportResult] subclass
+/// that also carries the `statistics` session rows), so the title-scan resolver
+/// ([resolveTachiyomiMissing]), the database apply step, the results screen and
+/// the "remove unreadable entries" cleanup all work unchanged. Titles whose
+/// Kotatsu source Yomou ships are bound directly from the canonical url; the
+/// rest are searched for by title.
 ///
 /// Export writes the twelve files Kotatsu produces so a Yomou library can be
 /// restored into Kotatsu. Two limitations come from Kotatsu's own format:
@@ -109,6 +110,7 @@ class KotatsuBackupCodec {
     final favourites = _listOf(archive, 'favourites') ?? const [];
     final history = _listOf(archive, 'history') ?? const [];
     final bookmarkGroups = _listOf(archive, 'bookmarks') ?? const [];
+    final statistics = _statSessions(_listOf(archive, 'statistics') ?? const []);
     if (favourites.isEmpty && history.isEmpty && bookmarkGroups.isEmpty) {
       return const TachiyomiImportResult(mangas: [], skippedMangas: []);
     }
@@ -116,11 +118,14 @@ class KotatsuBackupCodec {
     // Index every manga object by Kotatsu id so favourites, history and
     // bookmarks can enrich each other without re-reading the payloads.
     final mangaById = <int, Map<String, dynamic>>{};
+    final idToTitle = <int, String>{};
     for (final group in [...favourites, ...history, ...bookmarkGroups]) {
       final manga = _mangaOf(group);
       final id = _kotatsuId(manga?['id']);
       if (id == null || manga == null) continue;
       mangaById[id] = manga;
+      final title = _text(manga['title']).trim();
+      if (title.isNotEmpty) idToTitle[id] = title;
     }
 
     // History rows carry their manga id at the top level.
@@ -147,6 +152,7 @@ class KotatsuBackupCodec {
     final missingMangas = <TachiyomiMissingManga>[];
     final skippedMangas = <TachiyomiSkippedManga>[];
     final seenKeys = <String>{};
+    final idToYomouId = <int, String>{};
 
     // A title the current device has no match for (source Yomou doesn't carry,
     // or an url that does not fit the mapped source) goes through the title
@@ -191,6 +197,7 @@ class KotatsuBackupCodec {
         addMissing(manga, isFavorite, historyRow);
         return null;
       }
+      if (kotatsuMangaId != null) idToYomouId[kotatsuMangaId] = mangaId;
       final key = '$yomouSource::$mangaId';
       if (!seenKeys.add(key)) return null;
       final title = _text(manga['title']).trim();
@@ -238,11 +245,39 @@ class KotatsuBackupCodec {
       if (bound != null) mangas.add(bound);
     }
 
-    return TachiyomiImportResult(
+    return KotatsuImportResult(
       mangas: mangas,
       skippedMangas: skippedMangas,
       missingMangas: missingMangas,
+      statistics: statistics,
+      idToYomouId: idToYomouId,
+      idToTitle: idToTitle,
     );
+  }
+
+  /// Parses the `statistics` section (Kotatsu's `stats` table): one row per
+  /// reading session with `manga_id`, `started_at` / `duration` in milliseconds
+  /// and `pages` read. Rows with an unusable id or timestamp are skipped.
+  static List<KotatsuStatSession> _statSessions(List<dynamic> raw) {
+    final out = <KotatsuStatSession>[];
+    for (final entry in raw) {
+      if (entry is! Map<String, dynamic>) continue;
+      final id = _kotatsuId(entry['manga_id']);
+      final startedAt = _kotatsuId(entry['started_at']);
+      if (id == null || startedAt == null) continue;
+      final duration = _intOf(entry['duration']);
+      final pages = _intOf(entry['pages']);
+      if (duration < 0 || pages < 0) continue;
+      out.add(
+        KotatsuStatSession(
+          kotatsuMangaId: id,
+          startedAtMs: startedAt,
+          durationMs: duration,
+          pages: pages,
+        ),
+      );
+    }
+    return out;
   }
 
   static List<Map<String, dynamic>> _bookmarksFor(
@@ -752,6 +787,60 @@ class KotatsuBackupCodec {
     final rng = Random.secure();
     final bytes = List<int>.generate(32, (_) => rng.nextInt(256));
     return base64UrlEncode(bytes).replaceAll('=', '');
+  }
+}
+
+/// One reading session from the `statistics` section of a Kotatsu backup.
+/// Mirrors Kotatsu's `StatisticBackup` / `StatsEntity` fields verbatim.
+class KotatsuStatSession {
+  const KotatsuStatSession({
+    required this.kotatsuMangaId,
+    required this.startedAtMs,
+    required this.durationMs,
+    required this.pages,
+  });
+
+  final int kotatsuMangaId;
+  final int startedAtMs;
+  final int durationMs;
+  final int pages;
+}
+
+/// A parsed Kotatsu backup: the shared Tachiyomi-shaped library result plus
+/// the raw `statistics` rows and the id maps needed to attach them to Yomou's
+/// manga ids.
+class KotatsuImportResult extends TachiyomiImportResult {
+  const KotatsuImportResult({
+    required super.mangas,
+    required super.skippedMangas,
+    super.recoveredMangas,
+    super.missingMangas,
+    this.statistics = const <KotatsuStatSession>[],
+    this.idToYomouId = const <int, String>{},
+    this.idToTitle = const <int, String>{},
+  });
+
+  final List<KotatsuStatSession> statistics;
+
+  /// Kotatsu numeric id → Yomou manga id for sources mapped directly.
+  final Map<int, String> idToYomouId;
+
+  /// Kotatsu numeric id → title from the backup's embedded manga objects.
+  /// Used to re-attach statistics to titles recovered by the title scan.
+  final Map<int, String> idToTitle;
+
+  KotatsuImportResult withRecovered({
+    required List<TachiyomiImportedManga> recoveredMangas,
+    required List<TachiyomiSkippedManga> skippedMangas,
+  }) {
+    return KotatsuImportResult(
+      mangas: mangas,
+      recoveredMangas: recoveredMangas,
+      skippedMangas: skippedMangas,
+      statistics: statistics,
+      idToYomouId: idToYomouId,
+      idToTitle: idToTitle,
+    );
   }
 }
 

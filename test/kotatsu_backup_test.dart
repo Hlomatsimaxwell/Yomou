@@ -200,6 +200,32 @@ void main() {
           ],
         }
       ],
+      'statistics': [
+        {
+          'manga_id': 1,
+          'started_at': 1767225600000,
+          'duration': 1200000,
+          'pages': 24,
+        },
+        {
+          'manga_id': 7,
+          'started_at': 1767229200000,
+          'duration': 600000,
+          'pages': 10,
+        },
+        {
+          'manga_id': 3,
+          'started_at': 1767232800000,
+          'duration': 300000,
+          'pages': 5,
+        },
+        {
+          'manga_id': 1,
+          'started_at': 'not-a-timestamp',
+          'duration': 60000,
+          'pages': 1,
+        },
+      ],
       'sources': <Object>[],
     });
   }
@@ -283,6 +309,25 @@ void main() {
       expect(nano.bookmarks, hasLength(1));
       expect(nano.bookmarks.single['pageUrl'],
           'https://asurascans.com/pages/nano-007.jpg');
+    });
+
+    test('statistics rows and id maps survive parsing and title rescue', () {
+      final result = KotatsuBackupCodec.import(sampleBackup());
+      expect(result, isA<KotatsuImportResult>());
+      final kotatsu = result as KotatsuImportResult;
+      expect(kotatsu.statistics, hasLength(3));
+      expect(kotatsu.statistics.first.durationMs, 1200000);
+      expect(kotatsu.statistics.first.pages, 24);
+      expect(kotatsu.idToYomouId[1], 'nano-machine-9a7a1ac5');
+      expect(kotatsu.idToYomouId[7], 'eternally-regressing-knight');
+      expect(kotatsu.idToTitle[3], 'Chronicles Of The Demon Faction');
+
+      final rescued = kotatsu.withRecovered(
+        recoveredMangas: const [],
+        skippedMangas: kotatsu.skippedMangas,
+      );
+      expect(rescued.statistics, hasLength(3));
+      expect(rescued.idToYomouId[1], 'nano-machine-9a7a1ac5');
     });
 
     test('a broken zip throws FormatException', () {

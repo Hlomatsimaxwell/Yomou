@@ -2,9 +2,12 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite/sqflite.dart';
 import 'package:yomou/core/backup/backup_restore.dart';
 import 'package:yomou/core/database/database_helper.dart';
+import 'package:yomou/features/history/providers/reading_statistics_provider.dart';
 
 import 'isolated_database.dart';
 
@@ -26,7 +29,13 @@ void main() {
 
   Future<void> clearTestRows(DatabaseHelper db) async {
     final raw = await db.database;
-    for (final table in ['manga', 'reading_progress', 'bookmarks']) {
+    for (final table in [
+      'manga',
+      'reading_progress',
+      'bookmarks',
+      'reading_time',
+      'reading_sessions',
+    ]) {
       await raw.delete(
         table,
         where: 'mangaId IN (?, ?, ?)',
@@ -36,6 +45,9 @@ void main() {
   }
 
   Uint8List kotatsuZip() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final sessionMs = today.add(const Duration(hours: 10)).millisecondsSinceEpoch;
     final files = <String, Object>{
       'index': [
         {
@@ -145,6 +157,26 @@ void main() {
           ],
         }
       ],
+      'statistics': [
+        {
+          'manga_id': 1,
+          'started_at': sessionMs,
+          'duration': 1200000,
+          'pages': 24,
+        },
+        {
+          'manga_id': 4,
+          'started_at': sessionMs + 3600000,
+          'duration': 600000,
+          'pages': 12,
+        },
+        {
+          'manga_id': 3,
+          'started_at': sessionMs + 7200000,
+          'duration': 300000,
+          'pages': 6,
+        },
+      ],
       'sources': <Object>[],
     };
 
@@ -206,6 +238,48 @@ void main() {
       bookmarks.single['pageUrl'],
       'https://asurascans.com/pages/nano-003.jpg',
     );
+
+    await clearTestRows(db);
+  });
+
+  test('Kotatsu statistics restore as sessions and feed the dashboard', () async {
+    final db = DatabaseHelper.instance;
+    await clearTestRows(db);
+
+    await BackupRestore.restore(kotatsuZip());
+
+    final sessions = await db.getReadingSessions();
+    expect(sessions, hasLength(2));
+    final byManga = {for (final r in sessions) r['mangaId']: r};
+    expect(byManga.keys, {
+      'nano-machine-9a7a1ac5',
+      'eternally-regressing-knight',
+    });
+    expect(byManga['nano-machine-9a7a1ac5']!['durationMs'], 1200000);
+    expect(byManga['nano-machine-9a7a1ac5']!['pages'], 24);
+
+    // A `reading_time` row for the same (manga, day) must not double-count.
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    await (await db.database).insert(
+      'reading_time',
+      {'mangaId': 'nano-machine-9a7a1ac5', 'day': today, 'minutes': 99},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+
+    final container = ProviderContainer();
+    try {
+      final stats = await container.read(readingStatisticsProvider.future);
+      expect(stats.totalMinutes, 30);
+      expect(stats.sessions, 2);
+      expect(stats.pagesRead, 36);
+      expect(stats.averageSessionMinutes, 15);
+      expect(
+        stats.slices.map((s) => s.mangaId).toSet(),
+        {'nano-machine-9a7a1ac5', 'eternally-regressing-knight'},
+      );
+    } finally {
+      container.dispose();
+    }
 
     await clearTestRows(db);
   });

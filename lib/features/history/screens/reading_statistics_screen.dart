@@ -676,12 +676,19 @@ class _ReadingStatisticsScreenState
             ),
           ),
           const Spacer(),
-          const Text(
-            '—',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 26,
-              fontWeight: FontWeight.w700,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              overview.pagesRead == null
+                  ? '—'
+                  : intl.NumberFormat.decimalPattern(l.localeName)
+                      .format(overview.pagesRead),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 26,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
           const SizedBox(height: 6),
@@ -723,7 +730,10 @@ class _ReadingStatisticsScreenState
           const SizedBox(width: 8),
           Expanded(
             child: _buildMetricTile(
-              value: '—',
+              value: overview.sessions == null
+                  ? '—'
+                  : intl.NumberFormat.decimalPattern(l.localeName)
+                      .format(overview.sessions),
               label: l.statsSessions,
               color: const Color(0xFF512DA8),
               labelColor: const Color(0xFFE5D9FF),
@@ -733,7 +743,9 @@ class _ReadingStatisticsScreenState
           const SizedBox(width: 8),
           Expanded(
             child: _buildMetricTile(
-              value: '—',
+              value: overview.averageSessionMinutes == null
+                  ? '—'
+                  : _compactDuration(overview.averageSessionMinutes!),
               label: l.statsPerSession,
               color: const Color(0xFF006064),
               labelColor: const Color(0xFFB2EBF2),

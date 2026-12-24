@@ -25,6 +25,8 @@ dependencies:
   path_provider: ^2.1.6
   sqflite: ^2.3.0
   sqflite_common_ffi: ^2.3.0
+  # Reading and writing Kotatsu `.bk.zip` backups.
+  archive: ^4.7.1
   path: ^1.9.1
   flutter_inappwebview: ^6.0.0
   shared_preferences: ^2.2.3

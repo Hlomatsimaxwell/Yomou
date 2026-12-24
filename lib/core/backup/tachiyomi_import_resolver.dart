@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart'
     show BackgroundIsolateBinaryMessenger, RootIsolateToken;
+import 'package:yomou/core/backup/kotatsu_backup.dart';
 import 'package:yomou/core/backup/tachiyomi_backup.dart';
 import 'package:yomou/core/utils/concurrent.dart';
 import 'package:yomou/data/models/manga.dart';
@@ -102,10 +103,30 @@ Future<TachiyomiImportResult> resolveTachiyomiMissing(
     for (var i = 0; i < maxConcurrent && i < missing.length; i++) worker(),
   ]);
 
-  return TachiyomiImportResult(
-    mangas: parsed.mangas,
+  return _rebuildResult(
+    parsed,
     recoveredMangas: recovered,
     skippedMangas: failed,
+  );
+}
+
+/// Rebuilds the result with recovered/skipped entries while keeping any
+/// Kotatsu-specific statistics and id maps attached to [parsed].
+TachiyomiImportResult _rebuildResult(
+  TachiyomiImportResult parsed, {
+  required List<TachiyomiImportedManga> recoveredMangas,
+  required List<TachiyomiSkippedManga> skippedMangas,
+}) {
+  if (parsed is KotatsuImportResult) {
+    return parsed.withRecovered(
+      recoveredMangas: recoveredMangas,
+      skippedMangas: skippedMangas,
+    );
+  }
+  return TachiyomiImportResult(
+    mangas: parsed.mangas,
+    recoveredMangas: recoveredMangas,
+    skippedMangas: skippedMangas,
   );
 }
 
@@ -186,15 +207,16 @@ Future<TachiyomiImportResult> resolveTachiyomiMissingInBackground(
     final unresolved = ((encoded['skipped'] as List?) ?? const [])
         .map((raw) => _skippedFromJson((raw as Map).cast<String, dynamic>()))
         .toList();
-    return TachiyomiImportResult(
-      mangas: parsed.mangas,
+    return _rebuildResult(
+      parsed,
       recoveredMangas: recovered,
       skippedMangas: [...parsed.skippedMangas, ...unresolved],
     );
   } catch (error) {
     debugPrint('Tachiyomi rescue isolate failed: $error');
-    return TachiyomiImportResult(
-      mangas: parsed.mangas,
+    return _rebuildResult(
+      parsed,
+      recoveredMangas: const <TachiyomiImportedManga>[],
       skippedMangas: [
         ...parsed.skippedMangas,
         for (final entry in missing)

@@ -25,7 +25,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 20,
+      version: 21,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
     );
@@ -114,6 +114,9 @@ class DatabaseHelper {
     if (oldVersion < 20) {
       try { await db.execute("ALTER TABLE manga ADD COLUMN status TEXT DEFAULT ''"); } catch (_) {}
       try { await db.execute("ALTER TABLE manga ADD COLUMN author TEXT DEFAULT ''"); } catch (_) {}
+    }
+    if (oldVersion < 21) {
+      await _createReadingSessionsTable(db);
     }
   }
 
@@ -263,6 +266,7 @@ class DatabaseHelper {
     await _createSourceCacheTable(db);
     await _createNotificationLogTable(db);
     await _createReadingTimeTable(db);
+    await _createReadingSessionsTable(db);
     await _createDownloadJobsTable(db);
     await _createDismissedSuggestionsTable(db);
   }
@@ -276,6 +280,22 @@ class DatabaseHelper {
         day TEXT NOT NULL,
         minutes INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (mangaId, day)
+      )
+    ''');
+  }
+
+  // One row per reading session restored from a Kotatsu backup, mirroring
+  // Kotatsu's `stats` table (pk: manga_id + started_at). Pages and session
+  // boundaries are only available for imported sessions; live reading records
+  // still accumulate in `reading_time`.
+  Future _createReadingSessionsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS reading_sessions (
+        mangaId TEXT NOT NULL,
+        startedAt INTEGER NOT NULL,
+        durationMs INTEGER NOT NULL DEFAULT 0,
+        pages INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (mangaId, startedAt)
       )
     ''');
   }
@@ -491,10 +511,36 @@ class DatabaseHelper {
     return db.query('reading_time');
   }
 
-  // Resets the statistics data: measured reading time + the per-chapter log.
+  /// All imported reading sessions (`statistics` from a Kotatsu backup).
+  Future<List<Map<String, dynamic>>> getReadingSessions() async {
+    final db = await instance.database;
+    return db.query('reading_sessions');
+  }
+
+  /// Inserts restored reading sessions in a single batch. Conflict replaces so
+  /// re-importing the same backup is idempotent.
+  Future<void> insertReadingSessions(List<Map<String, dynamic>> rows) async {
+    if (rows.isEmpty) return;
+    final db = await instance.database;
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final row in rows) {
+        batch.insert(
+          'reading_sessions',
+          row,
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
+  // Resets the statistics data: measured reading time, imported sessions and
+  // the per-chapter log.
   Future<void> clearStatisticsData() async {
     final db = await instance.database;
     await db.delete('reading_time');
+    await db.delete('reading_sessions');
     await db.delete('reading_progress');
   }
 
@@ -798,7 +844,7 @@ class DatabaseHelper {
       // ids are the same there is nothing to drop (and the row is the one being
       // migrated).
       if (oldMangaId != newMangaId) {
-        for (final table in ['manga', 'reading_progress', 'bookmarks', 'downloads', 'reading_time']) {
+        for (final table in ['manga', 'reading_progress', 'bookmarks', 'downloads', 'reading_time', 'reading_sessions']) {
           await txn.delete(table, where: 'mangaId = ?', whereArgs: [newMangaId]);
         }
       }
@@ -823,7 +869,7 @@ class DatabaseHelper {
         whereArgs: [oldMangaId],
       );
 
-      for (final table in ['reading_progress', 'bookmarks', 'downloads', 'reading_time']) {
+      for (final table in ['reading_progress', 'bookmarks', 'downloads', 'reading_time', 'reading_sessions']) {
         if (oldMangaId == newMangaId) continue;
         await txn.update(
           table,
@@ -869,6 +915,7 @@ class DatabaseHelper {
       'reading_progress',
       'bookmarks',
       'reading_time',
+      'reading_sessions',
       'downloads',
     ]) {
       await db.delete(
@@ -916,6 +963,7 @@ class DatabaseHelper {
   static const List<String> userDataTables = [
     'reading_progress',
     'reading_time',
+    'reading_sessions',
     'download_jobs',
     'notification_log',
     'source_cache',

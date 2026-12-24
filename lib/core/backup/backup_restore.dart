@@ -310,8 +310,52 @@ class BackupRestore {
         );
       }
     }
+    if (parsed is KotatsuImportResult) {
+      await applyKotatsuStatistics(parsed, dbOverride: db);
+    }
     return parsed;
   }
+
+  /// Attaches the `statistics` sessions from a Kotatsu backup to the Yomou
+  /// manga ids resolved during import.
+  ///
+  /// Direct source matches come from [KotatsuImportResult.idToYomouId]; titles
+  /// re-bound by the title scan are matched through
+  /// [KotatsuImportResult.idToTitle]. Sessions whose manga could not be resolved
+  /// are skipped rather than attached to the wrong series.
+  static Future<int> applyKotatsuStatistics(
+    KotatsuImportResult parsed, {
+    DatabaseHelper? dbOverride,
+  }) async {
+    if (parsed.statistics.isEmpty) return 0;
+    final db = dbOverride ?? DatabaseHelper.instance;
+    final titleToId = <String, String>{};
+    for (final m in [...parsed.mangas, ...parsed.recoveredMangas]) {
+      titleToId.putIfAbsent(_normalizeTitle(m.title), () => m.mangaId);
+    }
+
+    final rows = <Map<String, dynamic>>[];
+    for (final s in parsed.statistics) {
+      final yomouId = parsed.idToYomouId[s.kotatsuMangaId] ??
+          titleToId[_normalizeTitle(
+            parsed.idToTitle[s.kotatsuMangaId] ?? '',
+          )];
+      if (yomouId == null || yomouId.isEmpty) continue;
+      rows.add({
+        'mangaId': yomouId,
+        'startedAt': s.startedAtMs,
+        'durationMs': s.durationMs,
+        'pages': s.pages,
+      });
+    }
+    await db.insertReadingSessions(rows);
+    return rows.length;
+  }
+
+  static String _normalizeTitle(String title) => title
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
+      .trim();
 
   /// Whether the device already holds a copy of [mangaId] that is further
   /// along than the one in the backup.
