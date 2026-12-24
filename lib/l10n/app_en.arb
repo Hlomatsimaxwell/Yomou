@@ -570,12 +570,21 @@
       "count": { "type": "num" }
     }
   },
-  "statsMoreSeries": "+ {count} more series",
-  "@statsMoreSeries": {
+  "statsMoreSeriesWithDuration": "+ {count} more series · {duration}",
+  "@statsMoreSeriesWithDuration": {
     "placeholders": {
-      "count": { "type": "num" }
+      "count": { "type": "num" },
+      "duration": { "type": "String" }
     }
   },
+  "statsFinished": "Finished",
+  "statsChapterShort": "{count} ch",
+  "@statsChapterShort": {
+    "placeholders": {
+      "count": { "type": "String" }
+    }
+  },
+  "statsOneChapter": "1 chapter",
   "statsCompareYesterday": "yesterday",
   "statsCompareWeek": "last week",
   "statsCompareMonth": "last month",

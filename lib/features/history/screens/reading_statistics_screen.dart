@@ -848,15 +848,31 @@ class _ReadingStatisticsScreenState
     );
   }
 
+  /// Accent pair for each ranked Top series card: time pill + progress fill.
+  static const List<({Color pill, Color fill})> _seriesAccents = [
+    (pill: Color(0xFF1E46B8), fill: Color(0xFFA9C4FF)),
+    (pill: Color(0xFF8E1B16), fill: Color(0xFFF5B7B1)),
+    (pill: Color(0xFF0B6B3A), fill: Color(0xFFA9DFBF)),
+    (pill: Color(0xFF965405), fill: Color(0xFFF9E79F)),
+    (pill: Color(0xFF512DA8), fill: Color(0xFFD2B4DE)),
+  ];
+
   Widget _buildTopSeries(ReadingStatsOverview overview) {
     final l = AppLocalizations.of(context);
     final top = overview.slices.take(5).toList();
     final more = overview.slices.length - top.length;
+    final moreMinutes = overview.slices
+        .skip(5)
+        .fold<int>(0, (sum, s) => sum + s.minutes);
+    final cardBg = _dark ? const Color(0xFF161916) : const Color(0xFFEFF2EF);
+    final subtitleColor =
+        _dark ? const Color(0xFFA8ACA8) : const Color(0xFF5F6368);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -864,119 +880,179 @@ class _ReadingStatisticsScreenState
                 l.statsTopSeries,
                 style: TextStyle(
                   color: _ink,
-                  fontSize: 14,
+                  fontSize: 15.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
               Text(
                 l.statsSeriesRead(overview.seriesCount),
                 style: TextStyle(
-                  color: _muted,
-                  fontSize: 11,
+                  color: _dark ? const Color(0xFFCCCCCC) : _muted,
+                  fontSize: 11.5,
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 10),
-        for (final slice in top)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: AppPress(
-              onTap: () => showMangaStatsSheet(
-                context,
-                mangaId: slice.mangaId,
-                title: slice.title,
-              ),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(
-                  color: _neutralCard,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: SizedBox(
-                        width: 42,
-                        height: 60,
-                        child: slice.coverUrl != null && slice.coverUrl!.isNotEmpty
-                            ? CachedMangaImage(
-                                imageUrl: slice.coverUrl!,
-                                width: 42,
-                                height: 60,
-                                fit: BoxFit.cover,
-                                errorWidget: (_, _, _) => _coverPlaceholder(),
-                              )
-                            : _coverPlaceholder(),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            slice.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: _ink,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              height: 1.25,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            l.statsChaptersCount(
-                              intl.NumberFormat.decimalPattern(l.localeName)
-                                  .format(slice.chaptersRead),
-                            ),
-                            style: TextStyle(
-                              color: _muted,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1E46B8),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Text(
-                        _duration(slice.minutes),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+        for (var i = 0; i < top.length; i++) ...[
+          _buildSeriesCard(top[i], _seriesAccents[i], cardBg, subtitleColor, l),
+          if (i != top.length - 1) const SizedBox(height: 9),
+        ],
         if (more > 0)
           Padding(
-            padding: const EdgeInsets.only(top: 2, bottom: 8),
-            child: Center(
-              child: Text(
-                l.statsMoreSeries(more),
-                style: TextStyle(color: _muted, fontSize: 11),
-              ),
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+            child: Text(
+              l.statsMoreSeriesWithDuration(more, _duration(moreMinutes)),
+              style: TextStyle(color: subtitleColor, fontSize: 11),
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildSeriesCard(
+    ReadingStatSlice slice,
+    ({Color pill, Color fill}) accent,
+    Color cardBg,
+    Color subtitleColor,
+    AppLocalizations l,
+  ) {
+    final parts = <String>[];
+    if (slice.sourceId != null && slice.sourceId!.trim().isNotEmpty) {
+      parts.add(slice.sourceId!.trim());
+    }
+    parts.add(slice.chaptersRead == 1
+        ? l.statsOneChapter
+        : l.statsChapterShort(
+            intl.NumberFormat.decimalPattern(l.localeName)
+                .format(slice.chaptersRead),
+          ));
+    final percent = slice.progressPercent;
+    final progressLabel = percent == null
+        ? '—'
+        : percent >= 100
+            ? l.statsFinished
+            : '$percent%';
+
+    return AppPress(
+      onTap: () => showMangaStatsSheet(
+        context,
+        mangaId: slice.mangaId,
+        title: slice.title,
+      ),
+      child: Container(
+        height: 108,
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SizedBox(
+                width: 64,
+                height: 88,
+                child: slice.coverUrl != null && slice.coverUrl!.isNotEmpty
+                    ? CachedMangaImage(
+                        imageUrl: slice.coverUrl!,
+                        width: 64,
+                        height: 88,
+                        fit: BoxFit.cover,
+                        errorWidget: (_, _, _) => _coverPlaceholder(),
+                      )
+                    : _coverPlaceholder(),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          slice.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: _ink,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: accent.pill,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Text(
+                          _duration(slice.minutes),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    parts.join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: subtitleColor,
+                      fontSize: 10.5,
+                    ),
+                  ),
+                  const Spacer(),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: LinearProgressIndicator(
+                            value: (percent ?? 0) / 100,
+                            minHeight: 7,
+                            color: accent.fill,
+                            backgroundColor: _dark
+                                ? const Color(0xFF2B2E2B)
+                                : const Color(0xFFD5DBD5),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        progressLabel,
+                        style: TextStyle(
+                          color: _dark
+                              ? const Color(0xFFBDBDBD)
+                              : const Color(0xFF5F6368),
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

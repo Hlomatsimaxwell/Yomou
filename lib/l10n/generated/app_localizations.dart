@@ -2270,11 +2270,29 @@ abstract class AppLocalizations {
   /// **'{count} series read'**
   String statsSeriesRead(num count);
 
-  /// No description provided for @statsMoreSeries.
+  /// No description provided for @statsMoreSeriesWithDuration.
   ///
   /// In en, this message translates to:
-  /// **'+ {count} more series'**
-  String statsMoreSeries(num count);
+  /// **'+ {count} more series · {duration}'**
+  String statsMoreSeriesWithDuration(num count, String duration);
+
+  /// No description provided for @statsFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished'**
+  String get statsFinished;
+
+  /// No description provided for @statsChapterShort.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} ch'**
+  String statsChapterShort(String count);
+
+  /// No description provided for @statsOneChapter.
+  ///
+  /// In en, this message translates to:
+  /// **'1 chapter'**
+  String get statsOneChapter;
 
   /// No description provided for @statsCompareYesterday.
   ///

@@ -1213,9 +1213,20 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String statsMoreSeries(num count) {
-    return '+ $count more series';
+  String statsMoreSeriesWithDuration(num count, String duration) {
+    return '+ $count more series · $duration';
   }
+
+  @override
+  String get statsFinished => 'Finished';
+
+  @override
+  String statsChapterShort(String count) {
+    return '$count ch';
+  }
+
+  @override
+  String get statsOneChapter => '1 chapter';
 
   @override
   String get statsCompareYesterday => 'yesterday';

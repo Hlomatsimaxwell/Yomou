@@ -25,6 +25,7 @@ class ReadingStatSlice {
     required this.title,
     required this.minutes,
     required this.chaptersRead,
+    this.progressPercent,
     this.coverUrl,
     this.sourceId,
   });
@@ -33,6 +34,9 @@ class ReadingStatSlice {
   final String title;
   final int minutes;
   final int chaptersRead;
+
+  /// Reading progress (0–100), or null when the manga has no known chapter total.
+  final int? progressPercent;
   final String? coverUrl;
   final String? sourceId;
 }
@@ -227,8 +231,29 @@ final readingStatisticsProvider =
       .toList()
     ..sort((a, b) => b.value.compareTo(a.value));
 
+  // Fallback chapter position for manga rows that predate `lastReadChapter`.
+  final maxChapterByManga = <String, double>{};
+  for (final row in progress) {
+    final mangaId = (row['mangaId'] ?? '').toString();
+    final chapter = (row['chapterNumber'] as num?)?.toDouble();
+    if (mangaId.isEmpty || chapter == null) continue;
+    if ((maxChapterByManga[mangaId] ?? -1) < chapter) {
+      maxChapterByManga[mangaId] = chapter;
+    }
+  }
+
   final slices = await Future.wait(entries.map((e) async {
     final row = await DatabaseHelper.instance.getManga(e.key);
+    final totalChapters = (row?['totalChapters'] as num?)?.toInt() ?? 0;
+    final storedChapter = (row?['lastReadChapter'] as num?)?.toDouble() ?? -1;
+    final chapter = storedChapter >= 0
+        ? storedChapter
+        : (maxChapterByManga[e.key] ?? -1);
+    final progressPercent = totalChapters > 0 && chapter >= 0
+        ? (chapter.clamp(0, totalChapters.toDouble()) / totalChapters * 100)
+            .round()
+            .clamp(0, 100)
+        : null;
     return ReadingStatSlice(
       mangaId: e.key,
       title: (row?['title'] as String?)?.isNotEmpty == true
@@ -236,6 +261,7 @@ final readingStatisticsProvider =
           : 'Unknown',
       minutes: e.value,
       chaptersRead: current.chaptersByManga[e.key]?.length ?? 0,
+      progressPercent: progressPercent,
       coverUrl: row?['coverUrl'] as String?,
       sourceId: row?['sourceId'] as String?,
     );
