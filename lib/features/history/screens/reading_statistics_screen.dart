@@ -217,41 +217,55 @@ class _ReadingStatisticsScreenState
           const SizedBox(width: 4),
         ],
       ),
-      body: statsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, _) => Center(
-          child: Text(
-            l.favoritesCouldNotLoad,
-            style: TextStyle(
-              color: dark ? Colors.white54 : const Color(0xFF49454F),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 28),
+        children: [
+          _buildPeriodBar(),
+          const SizedBox(height: _gap),
+          _buildCategoryChips(),
+          const SizedBox(height: _gap),
+          statsAsync.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.symmetric(vertical: 80),
+              child: Center(child: CircularProgressIndicator()),
             ),
+            error: (_, _) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 80),
+              child: Center(
+                child: Text(
+                  l.favoritesCouldNotLoad,
+                  style: TextStyle(
+                    color: dark ? Colors.white54 : const Color(0xFF49454F),
+                  ),
+                ),
+              ),
+            ),
+            data: (overview) {
+              if (overview.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 60),
+                  child: EmptyState(
+                    icon: MdiIcons.chartDonut,
+                    title: l.statsEmptyTitle,
+                    subtitle: l.statsEmptySubtitle,
+                  ),
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildHeroBento(overview),
+                  const SizedBox(height: _gap),
+                  _buildMetricStrip(overview),
+                  const SizedBox(height: _gap),
+                  _buildLastSevenDays(overview),
+                  const SizedBox(height: _gap),
+                  _buildTopSeries(overview),
+                ],
+              );
+            },
           ),
-        ),
-        data: (overview) {
-          if (overview.isEmpty) {
-            return EmptyState(
-              icon: MdiIcons.chartDonut,
-              title: l.statsEmptyTitle,
-              subtitle: l.statsEmptySubtitle,
-            );
-          }
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 28),
-            children: [
-              _buildPeriodBar(),
-              const SizedBox(height: _gap),
-              _buildCategoryChips(),
-              const SizedBox(height: _gap),
-              _buildHeroBento(overview),
-              const SizedBox(height: _gap),
-              _buildMetricStrip(overview),
-              const SizedBox(height: _gap),
-              _buildLastSevenDays(overview),
-              const SizedBox(height: _gap),
-              _buildTopSeries(overview),
-            ],
-          );
-        },
+        ],
       ),
     );
   }
