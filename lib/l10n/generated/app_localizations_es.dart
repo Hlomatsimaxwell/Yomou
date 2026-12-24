@@ -1145,10 +1145,106 @@ class AppLocalizationsEs extends AppLocalizations {
   String get statsTimeThreeMonths => 'Tres meses';
 
   @override
+  String get statsTimeYear => 'Año';
+
+  @override
   String get statsTimeAllTime => 'Todo';
 
   @override
   String get statsFavorites => 'Favoritos';
+
+  @override
+  String get statsAll => 'Todo';
+
+  @override
+  String get statsReadingTime => 'Tiempo de lectura';
+
+  @override
+  String statsTrendVs(String change, String period) {
+    return '$change vs $period';
+  }
+
+  @override
+  String statsDailyAverage(num minutes) {
+    return '≈ ${minutes}m al día';
+  }
+
+  @override
+  String get statsDayStreak => 'Racha de días';
+
+  @override
+  String get statsDaysWord => 'días';
+
+  @override
+  String statsDaysCount(num count) {
+    return '$count días';
+  }
+
+  @override
+  String statsBestDays(num count) {
+    return 'Mejor: $count días';
+  }
+
+  @override
+  String get statsPages => 'Páginas';
+
+  @override
+  String statsChaptersCount(String count) {
+    return '$count capítulos';
+  }
+
+  @override
+  String get statsSeries => 'series';
+
+  @override
+  String get statsSessions => 'sesiones';
+
+  @override
+  String get statsPerSession => 'por sesión';
+
+  @override
+  String get statsLastSevenDays => 'Últimos 7 días';
+
+  @override
+  String statsDaysSummary(num minutes, num active) {
+    return '${minutes}m · $active de 7 días';
+  }
+
+  @override
+  String statsPeak(String day) {
+    return 'Máximo · $day';
+  }
+
+  @override
+  String get statsMinutesPerDay => 'minutos leídos por día';
+
+  @override
+  String get statsTopSeries => 'Series principales';
+
+  @override
+  String statsSeriesRead(num count) {
+    return '$count series leídas';
+  }
+
+  @override
+  String statsMoreSeries(num count) {
+    return '+ $count series más';
+  }
+
+  @override
+  String get statsCompareYesterday => 'ayer';
+
+  @override
+  String get statsCompareWeek => 'la semana pasada';
+
+  @override
+  String get statsCompareMonth => 'el mes pasado';
+
+  @override
+  String get statsCompareYear => 'el año pasado';
+
+  @override
+  String get statsCompareAllTime => 'todo el tiempo';
 
   @override
   String get statsOtherManga => 'Otros mangas';

@@ -1131,10 +1131,106 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statsTimeThreeMonths => 'Three months';
 
   @override
+  String get statsTimeYear => 'Year';
+
+  @override
   String get statsTimeAllTime => 'All time';
 
   @override
   String get statsFavorites => 'Favorites';
+
+  @override
+  String get statsAll => 'All';
+
+  @override
+  String get statsReadingTime => 'Reading time';
+
+  @override
+  String statsTrendVs(String change, String period) {
+    return '$change vs $period';
+  }
+
+  @override
+  String statsDailyAverage(num minutes) {
+    return '≈ ${minutes}m a day';
+  }
+
+  @override
+  String get statsDayStreak => 'Day streak';
+
+  @override
+  String get statsDaysWord => 'days';
+
+  @override
+  String statsDaysCount(num count) {
+    return '$count days';
+  }
+
+  @override
+  String statsBestDays(num count) {
+    return 'Best $count days';
+  }
+
+  @override
+  String get statsPages => 'Pages';
+
+  @override
+  String statsChaptersCount(String count) {
+    return '$count chapters';
+  }
+
+  @override
+  String get statsSeries => 'series';
+
+  @override
+  String get statsSessions => 'sessions';
+
+  @override
+  String get statsPerSession => 'per session';
+
+  @override
+  String get statsLastSevenDays => 'Last 7 days';
+
+  @override
+  String statsDaysSummary(num minutes, num active) {
+    return '${minutes}m · $active of 7 days';
+  }
+
+  @override
+  String statsPeak(String day) {
+    return 'Peak · $day';
+  }
+
+  @override
+  String get statsMinutesPerDay => 'minutes read per day';
+
+  @override
+  String get statsTopSeries => 'Top series';
+
+  @override
+  String statsSeriesRead(num count) {
+    return '$count series read';
+  }
+
+  @override
+  String statsMoreSeries(num count) {
+    return '+ $count more series';
+  }
+
+  @override
+  String get statsCompareYesterday => 'yesterday';
+
+  @override
+  String get statsCompareWeek => 'last week';
+
+  @override
+  String get statsCompareMonth => 'last month';
+
+  @override
+  String get statsCompareYear => 'last year';
+
+  @override
+  String get statsCompareAllTime => 'all time';
 
   @override
   String get statsOtherManga => 'Other manga';

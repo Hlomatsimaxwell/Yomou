@@ -3,14 +3,14 @@ import 'package:yomou/core/database/database_helper.dart';
 import 'package:yomou/features/history/providers/history_provider.dart';
 import 'package:yomou/features/library/providers/favorites_provider.dart';
 
-/// Time ranges the statistics charts can be sliced by (trailing windows).
-enum StatsTimeRange { day, week, month, threeMonths, allTime }
+/// Time ranges the statistics dashboard can be sliced by (trailing windows).
+enum StatsTimeRange { day, week, month, year, allTime }
 
 final statsRangeProvider = StateProvider<StatsTimeRange>(
-  (ref) => StatsTimeRange.week,
+  (ref) => StatsTimeRange.month,
 );
 
-/// When true, charts and lists only include titles on the favorites list.
+/// When true, the dashboard only includes titles on the favorites list.
 final statsFavoritesOnlyProvider = StateProvider<bool>((ref) => false);
 
 /// Estimate applied per legacy chapter-read row (before the reader started
@@ -18,70 +18,211 @@ final statsFavoritesOnlyProvider = StateProvider<bool>((ref) => false);
 /// charts without inventing per-manga numbers.
 const int kLegacyMinPerChapter = 4;
 
-/// One manga's slice in the statistics donut + legend.
+/// One manga's contribution to the statistics dashboard.
 class ReadingStatSlice {
   const ReadingStatSlice({
     required this.mangaId,
     required this.title,
     required this.minutes,
+    required this.chaptersRead,
+    this.coverUrl,
+    this.sourceId,
   });
 
   final String mangaId;
   final String title;
   final int minutes;
+  final int chaptersRead;
+  final String? coverUrl;
+  final String? sourceId;
 }
 
-/// Builds per-manga reading minutes for the selected range. Real session time
-/// comes from `reading_time` (measured by the reader); for (manga, day) pairs
-/// that predate session tracking, distinct chapter reads are estimated via
-/// [kLegacyMinPerChapter]. Watches history + favorites so the charts stay live.
+/// Aggregated metrics for the bento dashboard, computed from real tracked data.
+///
+/// Yomou records reading minutes per (manga, day) and chapter-read timestamps,
+/// but not page counts or individual session boundaries. Those fields are
+/// nullable so the UI can show an honest placeholder instead of inventing them.
+class ReadingStatsOverview {
+  const ReadingStatsOverview({
+    required this.slices,
+    required this.totalMinutes,
+    required this.previousMinutes,
+    required this.chaptersRead,
+    required this.currentStreak,
+    required this.longestStreak,
+    required this.lastSevenDays,
+    required this.dailyAverageMinutes,
+    required this.range,
+  });
+
+  final List<ReadingStatSlice> slices;
+  final int totalMinutes;
+  final int previousMinutes;
+  final int chaptersRead;
+  final int currentStreak;
+  final int longestStreak;
+
+  /// Minutes per day for the trailing seven days, oldest first.
+  final List<int> lastSevenDays;
+  final int dailyAverageMinutes;
+  final StatsTimeRange range;
+
+  int get seriesCount => slices.length;
+
+  /// Percentage change against the immediately preceding window of the same
+  /// length, or null when there is no previous activity to compare with.
+  double? get trendPercent => previousMinutes > 0
+      ? (totalMinutes - previousMinutes) / previousMinutes * 100
+      : null;
+
+  bool get isEmpty => totalMinutes == 0 && chaptersRead == 0;
+}
+
+String _dayKey(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-'
+    '${date.month.toString().padLeft(2, '0')}-'
+    '${date.day.toString().padLeft(2, '0')}';
+
+/// Number of days in [range], or null for all time.
+int? rangeDays(StatsTimeRange range) => switch (range) {
+      StatsTimeRange.day => 1,
+      StatsTimeRange.week => 7,
+      StatsTimeRange.month => 30,
+      StatsTimeRange.year => 365,
+      StatsTimeRange.allTime => null,
+    };
+
+/// Builds the dashboard overview: per-manga minutes, daily minutes, streaks,
+/// chapter counts and a previous-period comparison. Real session time comes
+/// from `reading_time`; for (manga, day) pairs that predate session tracking,
+/// distinct chapter reads are estimated via [kLegacyMinPerChapter].
 final readingStatisticsProvider =
-    FutureProvider<List<ReadingStatSlice>>((ref) async {
+    FutureProvider<ReadingStatsOverview>((ref) async {
   ref.watch(historyRevisionProvider);
   final favoritesOnly = ref.watch(statsFavoritesOnlyProvider);
-  final startKey = rangeStartKey(ref.watch(statsRangeProvider));
+  final range = ref.watch(statsRangeProvider);
+  final startKey = rangeStartKey(range);
+  final span = rangeDays(range);
+
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final todayKey = _dayKey(today);
+  final previousStart = startKey == null || span == null
+      ? null
+      : _dayKey(today.subtract(Duration(days: span * 2 - 1)));
+  final previousEnd = startKey == null || span == null
+      ? null
+      : _dayKey(today.subtract(Duration(days: span)));
 
   final measured = await DatabaseHelper.instance.getReadingTime();
   final progress = await DatabaseHelper.instance.getAllReadingProgress();
 
-  final minutesByManga = <String, int>{};
-  final measuredPairs = <String>{};
-  for (final row in measured) {
-    final mangaId = (row['mangaId'] ?? '').toString();
-    final day = (row['day'] ?? '').toString();
-    if (mangaId.isEmpty || day.isEmpty) continue;
-    if (startKey != null && day.compareTo(startKey) < 0) continue;
-    measuredPairs.add('$mangaId|$day');
-    minutesByManga[mangaId] =
-        (minutesByManga[mangaId] ?? 0) + ((row['minutes'] as num?) ?? 0).toInt();
+  final favoriteIds = favoritesOnly
+      ? (await ref.watch(favoritesProvider.future)).map((f) => f.id).toSet()
+      : null;
+  bool allowed(String mangaId) =>
+      favoriteIds == null || favoriteIds.contains(mangaId);
+
+  ({
+    Map<String, int> byManga,
+    Map<String, int> byDay,
+    Map<String, Set<String>> chaptersByManga
+  }) accumulate(String? fromKey, String? toKey) {
+    final byManga = <String, int>{};
+    final byDay = <String, int>{};
+    final chaptersByManga = <String, Set<String>>{};
+    final measuredPairs = <String>{};
+
+    for (final row in measured) {
+      final mangaId = (row['mangaId'] ?? '').toString();
+      final day = (row['day'] ?? '').toString();
+      if (mangaId.isEmpty || day.isEmpty) continue;
+      if (fromKey != null && day.compareTo(fromKey) < 0) continue;
+      if (toKey != null && day.compareTo(toKey) > 0) continue;
+      if (!allowed(mangaId)) continue;
+      final minutes = ((row['minutes'] as num?) ?? 0).toInt();
+      measuredPairs.add('$mangaId|$day');
+      byManga[mangaId] = (byManga[mangaId] ?? 0) + minutes;
+      byDay[day] = (byDay[day] ?? 0) + minutes;
+    }
+
+    final seenChapterPairs = <String>{};
+    for (final row in progress) {
+      final at = DateTime.tryParse((row['lastReadAt'] ?? '').toString());
+      if (at == null) continue;
+      final day = _dayKey(at);
+      if (fromKey != null && day.compareTo(fromKey) < 0) continue;
+      if (toKey != null && day.compareTo(toKey) > 0) continue;
+      final mangaId = (row['mangaId'] ?? '').toString();
+      if (mangaId.isEmpty || !allowed(mangaId)) continue;
+      chaptersByManga
+          .putIfAbsent(mangaId, () => <String>{})
+          .add(row['chapterId'].toString());
+      final pair = '$mangaId|$day';
+      if (measuredPairs.contains(pair)) continue;
+      if (!seenChapterPairs.add('$pair|${row['chapterId']}')) continue;
+      byManga[mangaId] = (byManga[mangaId] ?? 0) + kLegacyMinPerChapter;
+      byDay[day] = (byDay[day] ?? 0) + kLegacyMinPerChapter;
+    }
+
+    return (
+      byManga: byManga,
+      byDay: byDay,
+      chaptersByManga: chaptersByManga
+    );
   }
 
-  // Legacy estimate: distinct chapters read on days without any measured time.
-  final seenChapterPairs = <String>{};
-  final estimatedByManga = <String, int>{};
-  for (final row in progress) {
-    final at = DateTime.tryParse((row['lastReadAt'] ?? '').toString());
-    if (at == null) continue;
-    final day = at.toIso8601String().substring(0, 10);
-    if (startKey != null && day.compareTo(startKey) < 0) continue;
-    final mangaId = (row['mangaId'] ?? '').toString();
-    final pair = '$mangaId|$day';
-    if (measuredPairs.contains(pair)) continue;
-    if (!seenChapterPairs.add('$pair|${row['chapterId']}')) continue;
-    estimatedByManga[mangaId] = (estimatedByManga[mangaId] ?? 0) + 1;
-  }
-  estimatedByManga.forEach((mangaId, chapters) {
-    minutesByManga[mangaId] =
-        (minutesByManga[mangaId] ?? 0) + chapters * kLegacyMinPerChapter;
-  });
+  final current = accumulate(startKey, todayKey);
+  final previous = previousStart != null && previousEnd != null
+      ? accumulate(previousStart, previousEnd)
+      : null;
+  final activityDays = accumulate(null, todayKey).byDay.keys.toList()..sort();
 
-  if (favoritesOnly) {
-    final favorites = await ref.watch(favoritesProvider.future);
-    final favoriteIds = favorites.map((f) => f.id).toSet();
-    minutesByManga.removeWhere((id, _) => !favoriteIds.contains(id));
+  final totalMinutes =
+      current.byManga.values.fold<int>(0, (sum, m) => sum + m);
+  final previousMinutes = previous == null
+      ? 0
+      : previous.byManga.values.fold<int>(0, (sum, m) => sum + m);
+
+  // Consecutive-day streak ending today (or yesterday if today has no reads yet).
+  var currentStreak = 0;
+  var cursor = activityDays.contains(todayKey)
+      ? today
+      : today.subtract(const Duration(days: 1));
+  while (activityDays.contains(_dayKey(cursor))) {
+    currentStreak++;
+    cursor = cursor.subtract(const Duration(days: 1));
   }
 
-  final entries = minutesByManga.entries
+  var longestStreak = 0;
+  var run = 0;
+  DateTime? lastDay;
+  for (final key in activityDays) {
+    final day = DateTime.tryParse(key);
+    if (day == null) continue;
+    run = lastDay != null && day.difference(lastDay).inDays == 1 ? run + 1 : 1;
+    if (run > longestStreak) longestStreak = run;
+    lastDay = day;
+  }
+
+  final lastSevenDays = [
+    for (var i = 6; i >= 0; i--)
+      current.byDay[_dayKey(today.subtract(Duration(days: i)))] ?? 0,
+  ];
+
+  final spanDays = span ??
+      (activityDays.isEmpty
+          ? 1
+          : (today
+                      .difference(
+                        DateTime.tryParse(activityDays.first) ?? today,
+                      )
+                      .inDays +
+                  1)
+              .clamp(1, 36500));
+  final dailyAverageMinutes = (totalMinutes / spanDays).round();
+
+  final entries = current.byManga.entries
       .where((e) => e.value > 0)
       .toList()
     ..sort((a, b) => b.value.compareTo(a.value));
@@ -94,10 +235,24 @@ final readingStatisticsProvider =
           ? row!['title'] as String
           : 'Unknown',
       minutes: e.value,
+      chaptersRead: current.chaptersByManga[e.key]?.length ?? 0,
+      coverUrl: row?['coverUrl'] as String?,
+      sourceId: row?['sourceId'] as String?,
     );
   }));
 
-  return slices;
+  return ReadingStatsOverview(
+    slices: slices,
+    totalMinutes: totalMinutes,
+    previousMinutes: previousMinutes,
+    chaptersRead: current.chaptersByManga.values
+        .fold<int>(0, (sum, ids) => sum + ids.length),
+    currentStreak: currentStreak,
+    longestStreak: longestStreak,
+    lastSevenDays: lastSevenDays,
+    dailyAverageMinutes: dailyAverageMinutes,
+    range: range,
+  );
 });
 
 /// First day-key (inclusive) for a range, or null for all time.
@@ -108,10 +263,10 @@ String? rangeStartKey(StatsTimeRange range) {
     StatsTimeRange.day => today,
     StatsTimeRange.week => today.subtract(const Duration(days: 6)),
     StatsTimeRange.month => today.subtract(const Duration(days: 29)),
-    StatsTimeRange.threeMonths => today.subtract(const Duration(days: 89)),
+    StatsTimeRange.year => today.subtract(const Duration(days: 364)),
     StatsTimeRange.allTime => null,
   };
-  return start?.toIso8601String().substring(0, 10);
+  return start == null ? null : _dayKey(start);
 }
 
 /// How many weeks of activity the manga stats sheet charts.

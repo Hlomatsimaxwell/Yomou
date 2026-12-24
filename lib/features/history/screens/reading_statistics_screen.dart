@@ -1,36 +1,28 @@
+import 'dart:math' as math;
+
+import 'package:intl/intl.dart' as intl;
 import 'package:flutter/material.dart';
 import 'package:flutter_material_design_icons/flutter_material_design_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomou/core/database/database_helper.dart';
 import 'package:yomou/core/theme/amoled.dart';
-import 'package:yomou/core/theme/layout.dart';
 import 'package:yomou/core/widgets/empty_state.dart';
-import 'package:yomou/core/widgets/ios/ios_nav_bar.dart';
 import 'package:yomou/core/widgets/ios/ios_press.dart';
 import 'package:yomou/core/widgets/ios/ios_sheet.dart';
 import 'package:yomou/core/widgets/ios/ios_toast.dart';
 import 'package:yomou/features/history/providers/history_provider.dart';
 import 'package:yomou/features/history/providers/reading_statistics_provider.dart';
-import 'package:yomou/features/history/widgets/donut_chart.dart';
+import 'package:yomou/features/history/widgets/manga_stats_sheet.dart';
 import 'package:yomou/l10n/generated/app_localizations.dart';
+import 'package:yomou/widgets/cached_manga_image.dart';
 
-/// Flat, vibrant palette cycling across the donut segments ("Other" is grey).
-const List<Color> _slicePalette = [
-  Color(0xFF7C5AFF),
-  Color(0xFF3DDC84),
-  Color(0xFF4C8DFF),
-  Color(0xFFFF9F45),
-  Color(0xFFFF5C8A),
-  Color(0xFF14B8A6),
-];
-const Color _otherSliceColor = Color(0xFF9A9FA5);
-
-/// How many top manga get their own segment; everything else folds into the
-/// grey "Other manga" slice.
-const int _maxNamedSlices = 5;
-
-/// Reading statistics: a donut of time per manga (filterable by time range and
-/// favorites) plus a breathable, divider-free legend.
+/// Kotatsu-style "Expressive Bento" reading statistics dashboard: period and
+/// category filters, a hero bento of reading time / streak / pages, compact
+/// metric tiles, a 7-day activity chart and a top-series list.
+///
+/// Everything is derived from real `reading_time` and `reading_progress` data.
+/// Yomou does not record page counts or session boundaries, so those two
+/// metrics show an honest placeholder rather than invented numbers.
 class ReadingStatisticsScreen extends ConsumerStatefulWidget {
   const ReadingStatisticsScreen({super.key});
 
@@ -41,42 +33,15 @@ class ReadingStatisticsScreen extends ConsumerStatefulWidget {
 
 class _ReadingStatisticsScreenState
     extends ConsumerState<ReadingStatisticsScreen> {
-  String? _selectedMangaId;
+  static const double _gap = 10;
 
-  static String _minutesLabel(AppLocalizations l, int minutes) =>
-      minutes == 1 ? l.statsMinute : l.statsMinutes(minutes);
-
-  void _showTimeRangePicker() {
-    final l = AppLocalizations.of(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final fg = dark ? Colors.white : const Color(0xFF1C1B1F);
-
-    showIosSheet(
-      context,
-      builder: (sheetContext) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 6, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final range in StatsTimeRange.values) ...[
-                _buildRadioRow(
-                  label: _rangeLabel(l, range),
-                  selected: ref.read(statsRangeProvider) == range,
-                  fg: fg,
-                  onTap: () {
-                    ref.read(statsRangeProvider.notifier).state = range;
-                    Navigator.pop(sheetContext);
-                  },
-                ),
-                const SizedBox(height: 4),
-              ],
-            ],
-          ),
-        );
-      },
-    );
-  }
+  bool get _dark => Theme.of(context).brightness == Brightness.dark;
+  Color get _ink => _dark ? Colors.white : const Color(0xFF1C1B1F);
+  Color get _muted => _dark ? const Color(0xFF9E9E9E) : const Color(0xFF5F6368);
+  Color get _softMuted =>
+      _dark ? const Color(0xFF8C8C8C) : const Color(0xFF6E7270);
+  Color get _neutralCard =>
+      _dark ? const Color(0xFF121512) : const Color(0xFFEFF2EF);
 
   void _showOverflowMenu() {
     final l = AppLocalizations.of(context);
@@ -187,407 +152,244 @@ class _ReadingStatisticsScreenState
     showIosToast(context, message: l.statsCleared);
   }
 
-  Widget _buildRadioRow({
-    required String label,
-    required bool selected,
-    required Color fg,
-    required VoidCallback onTap,
-  }) {
-    final accent = Theme.of(context).colorScheme.primary;
-    return AppPress(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-        child: Row(
-          children: [
-            Container(
-              width: 20,
-              height: 20,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: selected ? accent : Colors.transparent,
-                border: Border.all(
-                  color: selected ? accent : Colors.black26,
-                  width: 2,
-                ),
-              ),
-              child: selected
-                  ? const Icon(MdiIcons.check, color: Colors.white, size: 13)
-                  : null,
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: fg,
-                  fontSize: 16,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _rangeLabel(AppLocalizations l, StatsTimeRange range) =>
-      switch (range) {
+  String _rangeLabel(AppLocalizations l, StatsTimeRange range) => switch (range) {
         StatsTimeRange.day => l.statsTimeDay,
         StatsTimeRange.week => l.statsTimeWeek,
         StatsTimeRange.month => l.statsTimeMonth,
-        StatsTimeRange.threeMonths => l.statsTimeThreeMonths,
+        StatsTimeRange.year => l.statsTimeYear,
         StatsTimeRange.allTime => l.statsTimeAllTime,
       };
 
-  Widget _buildFilters() {
-    final l = AppLocalizations.of(context);
-    final accent = Theme.of(context).colorScheme.primary;
-    final favoritesOnly = ref.watch(statsFavoritesOnlyProvider);
+  String _comparisonLabel(AppLocalizations l, StatsTimeRange range) =>
+      switch (range) {
+        StatsTimeRange.day => l.statsCompareYesterday,
+        StatsTimeRange.week => l.statsCompareWeek,
+        StatsTimeRange.month => l.statsCompareMonth,
+        StatsTimeRange.year => l.statsCompareYear,
+        StatsTimeRange.allTime => l.statsCompareAllTime,
+      };
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _ActionPill(
-              leading: const Icon(MdiIcons.clockOutline, size: 17),
-              label: _rangeLabel(l, ref.watch(statsRangeProvider)),
-              trailing: const Icon(MdiIcons.chevronDown, size: 18),
-              onTap: _showTimeRangePicker,
-            ),
-            const SizedBox(width: 10),
-            _ActionPill(
-              leading: Icon(
-                favoritesOnly ? MdiIcons.check : MdiIcons.heartOutline,
-                size: 17,
-                color: favoritesOnly ? accent : null,
-              ),
-              label: l.statsFavorites,
-              foreground: favoritesOnly ? accent : null,
-              tint: favoritesOnly ? accent.withValues(alpha: 0.16) : null,
-              border: favoritesOnly ? accent.withValues(alpha: 0.35) : null,
-              onTap: () {
-                ref
-                    .read(statsFavoritesOnlyProvider.notifier)
-                    .update((v) => !v);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  static String _duration(int minutes) => '${minutes ~/ 60}h ${minutes % 60}m';
+
+  static BorderRadius _radius(double tl, double tr, double bl, double br) =>
+      BorderRadius.only(
+        topLeft: Radius.circular(tl),
+        topRight: Radius.circular(tr),
+        bottomLeft: Radius.circular(bl),
+        bottomRight: Radius.circular(br),
+      );
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final bg = dark ? const Color(0xFF000000) : Theme.of(context).scaffoldBackgroundColor;
+    final headerFg = dark ? Colors.white : const Color(0xFF1C1B1F);
     final statsAsync = ref.watch(readingStatisticsProvider);
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: Column(
-        children: [
-          IosNavBar(
-            showBack: true,
-            title: l.readingStatistics,
-            actions: [
-              AppPress(
-                onTap: _showOverflowMenu,
-                child: const Padding(
-                  padding: EdgeInsets.all(8),
-                  child: Icon(MdiIcons.dotsVertical, size: 22),
-                ),
-              ),
-            ],
+      backgroundColor: bg,
+      appBar: AppBar(
+        backgroundColor: bg,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        toolbarHeight: 56,
+        leading: IconButton(
+          icon: Icon(MdiIcons.arrowLeft, size: 24, color: headerFg),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text(
+          l.readingStatistics,
+          style: TextStyle(
+            color: headerFg,
+            fontSize: 19,
+            fontWeight: FontWeight.w600,
           ),
-          _buildFilters(),
-          Expanded(
-            child: statsAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (_, _) => Center(
-                child: Text(
-                  l.favoritesCouldNotLoad,
-                  style: TextStyle(
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? Colors.white54
-                        : const Color(0xFF49454F),
+        ),
+        actions: [
+          AppPress(
+            onTap: _showOverflowMenu,
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Icon(MdiIcons.dotsVertical, size: 22, color: headerFg),
+            ),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: statsAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (_, _) => Center(
+          child: Text(
+            l.favoritesCouldNotLoad,
+            style: TextStyle(
+              color: dark ? Colors.white54 : const Color(0xFF49454F),
+            ),
+          ),
+        ),
+        data: (overview) {
+          if (overview.isEmpty) {
+            return EmptyState(
+              icon: MdiIcons.chartDonut,
+              title: l.statsEmptyTitle,
+              subtitle: l.statsEmptySubtitle,
+            );
+          }
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 28),
+            children: [
+              _buildPeriodBar(),
+              const SizedBox(height: _gap),
+              _buildCategoryChips(),
+              const SizedBox(height: _gap),
+              _buildHeroBento(overview),
+              const SizedBox(height: _gap),
+              _buildMetricStrip(overview),
+              const SizedBox(height: _gap),
+              _buildLastSevenDays(overview),
+              const SizedBox(height: _gap),
+              _buildTopSeries(overview),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildPeriodBar() {
+    final range = ref.watch(statsRangeProvider);
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final selectedFg =
+        ThemeData.estimateBrightnessForColor(scheme.primary) == Brightness.dark
+            ? Colors.white
+            : const Color(0xFF111A11);
+
+    return Container(
+      height: 40,
+      padding: EdgeInsets.zero,
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF161B16) : const Color(0xFFE9ECE9),
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Row(
+        children: [
+          for (final value in StatsTimeRange.values) ...[
+            Expanded(
+              child: AppPress(
+                onTap: () =>
+                    ref.read(statsRangeProvider.notifier).state = value,
+                child: Container(
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: value == range ? scheme.primary : Colors.transparent,
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Text(
+                    _rangeLabel(AppLocalizations.of(context), value),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: value == range
+                          ? selectedFg
+                          : (dark ? const Color(0xFFBDBDBD) : const Color(0xFF555555)),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ),
-              data: (slices) {
-                if (slices.isEmpty) {
-                  return EmptyState(
-                    icon: MdiIcons.chartDonut,
-                    title: l.statsEmptyTitle,
-                    subtitle: l.statsEmptySubtitle,
-                  );
-                }
-                final named = slices.take(_maxNamedSlices).toList();
-                final rest = slices.skip(_maxNamedSlices).toList();
-                final hasOther = rest.isNotEmpty;
-                final otherMinutes =
-                    rest.fold<int>(0, (sum, s) => sum + s.minutes);
-                final totalMinutes =
-                    named.fold<int>(0, (sum, s) => sum + s.minutes) +
-                    otherMinutes;
-
-                final donutSlices = [
-                  for (var i = 0; i < named.length; i++)
-                    DonutSlice(
-                      id: named[i].mangaId,
-                      value: named[i].minutes.toDouble(),
-                      color: _slicePalette[i % _slicePalette.length],
-                    ),
-                  if (hasOther)
-                    DonutSlice(
-                      id: 'other',
-                      value: otherMinutes.toDouble(),
-                      color: _otherSliceColor,
-                    ),
-                ];
-
-                if (_selectedMangaId != null &&
-                    !donutSlices.any((s) => s.id == _selectedMangaId)) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted) setState(() => _selectedMangaId = null);
-                  });
-                }
-
-                return ListView(
-                  padding: EdgeInsets.only(
-                    top: 12,
-                    bottom: bottomBarClearance(context) + 20,
-                  ),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: Center(
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            TweenAnimationBuilder<double>(
-                              tween: Tween(begin: 0, end: 1),
-                              duration: const Duration(milliseconds: 650),
-                              curve: Curves.easeOutCubic,
-                              builder: (context, value, _) => DonutChart(
-                                slices: donutSlices,
-                                selectedId: _selectedMangaId,
-                                progress: value,
-                                thickness: 34,
-                                onSliceTap: (id) => setState(
-                                  () => _selectedMangaId = _selectedMangaId == id
-                                      ? null
-                                      : id,
-                                ),
-                              ),
-                            ),
-                            Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  l.statsTotal.toUpperCase(),
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    letterSpacing: 1.1,
-                                    fontWeight: FontWeight.w500,
-                                    color: mutedText(context),
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  '${totalMinutes ~/ 60}h ${totalMinutes % 60}m',
-                                  style: TextStyle(
-                                    fontSize: 26,
-                                    fontWeight: FontWeight.w700,
-                                    color: Theme.of(context).brightness ==
-                                            Brightness.dark
-                                        ? Colors.white
-                                        : const Color(0xFF1C1B1F),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-const SizedBox(height: 12),
-                    for (var i = 0; i < named.length; i++)
-                      _LegendTile(
-                        color: _slicePalette[i % _slicePalette.length],
-                        title: named[i].title,
-                        subtitle: _minutesLabel(l, named[i].minutes),
-                        highlighted: _selectedMangaId == named[i].mangaId,
-                      ),
-                    if (hasOther)
-                      _LegendTile(
-                        color: _otherSliceColor,
-                        title: l.statsOtherManga,
-                        subtitle: _minutesLabel(l, otherMinutes),
-                        highlighted: _selectedMangaId == 'other',
-                      ),
-                  ],
-                );
-              },
             ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryChips() {
+    final l = AppLocalizations.of(context);
+    final favoritesOnly = ref.watch(statsFavoritesOnlyProvider);
+
+    return SizedBox(
+      height: 34,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          _buildFilterChip(
+            label: l.statsAll,
+            selected: !favoritesOnly,
+            onTap: () =>
+                ref.read(statsFavoritesOnlyProvider.notifier).state = false,
+          ),
+          const SizedBox(width: 8),
+          _buildFilterChip(
+            label: l.statsFavorites,
+            selected: favoritesOnly,
+            onTap: () =>
+                ref.read(statsFavoritesOnlyProvider.notifier).state = true,
           ),
         ],
       ),
     );
   }
 
-  Color mutedText(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark
-      ? Colors.white54
-      : const Color(0xFF8A8A8E);
-}
-
-/// A rounded action chip used for the time-range and favorites filters.
-class _ActionPill extends StatelessWidget {
-  const _ActionPill({
-    required this.leading,
-    required this.label,
-    required this.onTap,
-    this.trailing,
-    this.foreground,
-    this.tint,
-    this.border,
-  });
-
-  final Widget leading;
-  final String label;
-  final Widget? trailing;
-  final VoidCallback onTap;
-  final Color? foreground;
-  final Color? tint;
-  final Color? border;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final fg = foreground ??
-        (dark ? Colors.white : const Color(0xFF49454F));
+  Widget _buildFilterChip({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
     return AppPress(
       onTap: onTap,
       child: Container(
-        height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: tint ?? (dark ? amoled(context, 0xFF1C1C1E) : const Color(0xFFF2F3F5)),
-          borderRadius: BorderRadius.circular(22),
-          border: border != null
-              ? Border.all(color: border!)
-              : (dark ? Border.all(color: const Color(0xFF2C2C30)) : null),
-          boxShadow: dark
+          color: selected ? const Color(0xFF7A5B14) : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          border: selected
               ? null
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 14,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
+              : Border.all(
+                  color: _dark ? const Color(0xFF555555) : const Color(0xFF9E9E9E)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            DefaultTextStyle.merge(
-              style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w500),
-              child: leading,
-            ),
-            const SizedBox(width: 7),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: fg,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-            if (trailing != null) ...[
-              const SizedBox(width: 2),
-              IconTheme(
-                data: IconThemeData(color: fg),
-                child: trailing!,
-              ),
+            if (selected) ...[
+              const Icon(MdiIcons.check, size: 14, color: Color(0xFFF2DE9C)),
+              const SizedBox(width: 4),
             ],
+            Text(
+              label,
+              style: TextStyle(
+                color: selected
+                    ? const Color(0xFFF2DE9C)
+                    : (_dark ? const Color(0xFFE0E0E0) : const Color(0xFF2C2F2C)),
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
           ],
         ),
       ),
     );
   }
-}
 
-/// One row in the legend: flat color swatch, bold title, muted time subtitle.
-class _LegendTile extends StatelessWidget {
-  const _LegendTile({
-    required this.color,
-    required this.title,
-    required this.subtitle,
-    this.highlighted = false,
-  });
-
-  final Color color;
-  final String title;
-  final String subtitle;
-  final bool highlighted;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final accent = Theme.of(context).colorScheme.primary;
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-      decoration: BoxDecoration(
-        color: highlighted
-            ? accent.withValues(alpha: dark ? 0.20 : 0.10)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(18),
-      ),
+  Widget _buildHeroBento(ReadingStatsOverview overview) {
+    return SizedBox(
+      height: 265,
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 14,
-            height: 14,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(5),
-            ),
-          ),
-          const SizedBox(width: 14),
+          Expanded(child: _buildTimeTile(overview)),
+          const SizedBox(width: _gap),
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: dark ? Colors.white : const Color(0xFF1C1C1F),
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    color: dark ? Colors.white54 : const Color(0xFF8A8A8E),
-                    fontSize: 13,
-                  ),
-                ),
+                Expanded(child: _buildStreakTile(overview)),
+                const SizedBox(height: _gap),
+                Expanded(child: _buildPagesTile(overview)),
               ],
             ),
           ),
@@ -595,4 +397,582 @@ class _LegendTile extends StatelessWidget {
       ),
     );
   }
+
+  Widget _buildTimeTile(ReadingStatsOverview overview) {
+    final l = AppLocalizations.of(context);
+    final hours = overview.totalMinutes ~/ 60;
+    final minutes = overview.totalMinutes % 60;
+    final trend = overview.trendPercent;
+    final up = trend != null && trend >= 0;
+    final trendText = l.statsTrendVs(
+      trend == null ? '—' : '${up ? '+' : ''}${trend.round()}%',
+      _comparisonLabel(l, overview.range),
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E46B8),
+        borderRadius: _radius(28, 14, 28, 14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: const BoxDecoration(
+              color: Color(0xFFFFE066),
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: const Icon(
+              MdiIcons.timerOutline,
+              size: 22,
+              color: Color(0xFF1E1B08),
+            ),
+          ),
+          const Spacer(),
+          Text(
+            l.statsReadingTime,
+            style: const TextStyle(
+              color: Color(0xFFDCE5FF),
+              fontSize: 11,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: RichText(
+              text: TextSpan(
+                style: const TextStyle(color: Colors.white),
+                children: [
+                  TextSpan(
+                    text: '$hours',
+                    style: const TextStyle(
+                      fontSize: 36,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  TextSpan(
+                    text: 'h $minutes' 'm',
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: const Color(0xFF3B63D1),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (trend != null) ...[
+                  Icon(
+                    up ? MdiIcons.trendingUp : MdiIcons.trendingDown,
+                    size: 12,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                Text(
+                  trendText,
+                  style: const TextStyle(color: Colors.white, fontSize: 10),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            l.statsDailyAverage(overview.dailyAverageMinutes),
+            style: const TextStyle(color: Color(0xFFC8D6FF), fontSize: 10),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStreakTile(ReadingStatsOverview overview) {
+    final l = AppLocalizations.of(context);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF8E1B16),
+        borderRadius: _radius(12, 32, 12, 12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l.statsDayStreak,
+            style: const TextStyle(
+              color: Color(0xFFF5D5D3),
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const Spacer(),
+          RichText(
+            text: TextSpan(
+              style: const TextStyle(color: Colors.white),
+              children: [
+                TextSpan(
+                  text: '${overview.currentStreak}',
+                  style: const TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                TextSpan(
+                  text: ' ${l.statsDaysWord}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              for (final minutes in overview.lastSevenDays) ...[
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: minutes > 0
+                        ? const Color(0xFFFFB4AE)
+                        : const Color(0xFFB85D5A),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 5),
+              ],
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l.statsBestDays(overview.longestStreak),
+            style: const TextStyle(color: Color(0xFFE8C5C3), fontSize: 10),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPagesTile(ReadingStatsOverview overview) {
+    final l = AppLocalizations.of(context);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0B6B3A),
+        borderRadius: _radius(12, 12, 12, 28),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l.statsPages,
+            style: const TextStyle(
+              color: Color(0xFFCCEAD9),
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const Spacer(),
+          const Text(
+            '—',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 26,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: const Color(0xFF268C58),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Text(
+              l.statsChaptersCount(
+                intl.NumberFormat.decimalPattern(l.localeName)
+                    .format(overview.chaptersRead),
+              ),
+              style: const TextStyle(color: Colors.white, fontSize: 11),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMetricStrip(ReadingStatsOverview overview) {
+    final l = AppLocalizations.of(context);
+    return SizedBox(
+      height: 82,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: _buildMetricTile(
+              value: '${overview.seriesCount}',
+              label: l.statsSeries,
+              color: const Color(0xFF965405),
+              labelColor: const Color(0xFFF5E0C2),
+              borderRadius: _radius(14, 10, 20, 10),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _buildMetricTile(
+              value: '—',
+              label: l.statsSessions,
+              color: const Color(0xFF512DA8),
+              labelColor: const Color(0xFFE5D9FF),
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _buildMetricTile(
+              value: '—',
+              label: l.statsPerSession,
+              color: const Color(0xFF006064),
+              labelColor: const Color(0xFFB2EBF2),
+              borderRadius: _radius(10, 20, 10, 20),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMetricTile({
+    required String value,
+    required String label,
+    required Color color,
+    required Color labelColor,
+    required BorderRadius borderRadius,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: color, borderRadius: borderRadius),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              height: 1.1,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: labelColor, fontSize: 11),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLastSevenDays(ReadingStatsOverview overview) {
+    final l = AppLocalizations.of(context);
+    final days = overview.lastSevenDays;
+    final maxMinutes = days.reduce(math.max);
+    final total = days.fold<int>(0, (sum, m) => sum + m);
+    final active = days.where((m) => m > 0).length;
+    final today = DateTime.now();
+    final weekdays = intl.DateFormat.E(l.localeName);
+    var peakIdx = 0;
+    for (var i = 1; i < 7; i++) {
+      if (days[i] > days[peakIdx]) peakIdx = i;
+    }
+    final peakDay = maxMinutes > 0
+        ? weekdays.format(today.subtract(Duration(days: 6 - peakIdx)))
+        : '—';
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _neutralCard,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l.statsLastSevenDays,
+                    style: TextStyle(
+                      color: _ink,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    l.statsDaysSummary(total, active),
+                    style: TextStyle(
+                      color: _muted,
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF6E1F1A),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  l.statsPeak(peakDay),
+                  style: const TextStyle(
+                    color: Color(0xFFF7C8C5),
+                    fontSize: 10,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              for (var i = 0; i < 7; i++) ...[
+                Expanded(
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: maxMinutes <= 0 || days[i] <= 0
+                                ? (_dark
+                                    ? const Color(0xFF2B2E2B)
+                                    : const Color(0xFFD5DBD5))
+                                : Color.lerp(
+                                    _dark
+                                        ? const Color(0xFF2B2E2B)
+                                        : const Color(0xFFD5DBD5),
+                                    const Color(0xFF9AD995),
+                                    0.35 + 0.65 * days[i] / maxMinutes,
+                                  ),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      _buildDayLabel(
+                        weekdays
+                            .format(today.subtract(Duration(days: 6 - i)))
+                            .substring(0, 1),
+                        isToday: i == 6,
+                      ),
+                    ],
+                  ),
+                ),
+                if (i != 6) const SizedBox(width: 6),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            l.statsMinutesPerDay,
+            style: TextStyle(color: _softMuted, fontSize: 10),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDayLabel(String label, {required bool isToday}) {
+    final text = Text(
+      label,
+      style: TextStyle(
+        color: isToday ? const Color(0xFF111A11) : _muted,
+        fontSize: 10,
+        fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
+      ),
+    );
+    if (!isToday) return text;
+    return Container(
+      width: 18,
+      height: 18,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+        color: Color(0xFF9AD995),
+        shape: BoxShape.circle,
+      ),
+      child: text,
+    );
+  }
+
+  Widget _buildTopSeries(ReadingStatsOverview overview) {
+    final l = AppLocalizations.of(context);
+    final top = overview.slices.take(5).toList();
+    final more = overview.slices.length - top.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                l.statsTopSeries,
+                style: TextStyle(
+                  color: _ink,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                l.statsSeriesRead(overview.seriesCount),
+                style: TextStyle(
+                  color: _muted,
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        for (final slice in top)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: AppPress(
+              onTap: () => showMangaStatsSheet(
+                context,
+                mangaId: slice.mangaId,
+                title: slice.title,
+              ),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: _neutralCard,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: SizedBox(
+                        width: 42,
+                        height: 60,
+                        child: slice.coverUrl != null && slice.coverUrl!.isNotEmpty
+                            ? CachedMangaImage(
+                                imageUrl: slice.coverUrl!,
+                                width: 42,
+                                height: 60,
+                                fit: BoxFit.cover,
+                                errorWidget: (_, _, _) => _coverPlaceholder(),
+                              )
+                            : _coverPlaceholder(),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            slice.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: _ink,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              height: 1.25,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            l.statsChaptersCount(
+                              intl.NumberFormat.decimalPattern(l.localeName)
+                                  .format(slice.chaptersRead),
+                            ),
+                            style: TextStyle(
+                              color: _muted,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1E46B8),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Text(
+                        _duration(slice.minutes),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (more > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 2, bottom: 8),
+            child: Center(
+              child: Text(
+                l.statsMoreSeries(more),
+                style: TextStyle(color: _muted, fontSize: 11),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _coverPlaceholder() => Container(
+        color: const Color(0xFF1E2220),
+        alignment: Alignment.center,
+        child: const Icon(
+          MdiIcons.bookOpenVariant,
+          size: 20,
+          color: Colors.white38,
+        ),
+      );
 }

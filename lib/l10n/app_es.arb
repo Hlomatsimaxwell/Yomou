@@ -277,8 +277,81 @@
   "statsTimeWeek": "Semana",
   "statsTimeMonth": "Mes",
   "statsTimeThreeMonths": "Tres meses",
+  "statsTimeYear": "Año",
   "statsTimeAllTime": "Todo",
   "statsFavorites": "Favoritos",
+  "statsAll": "Todo",
+  "statsReadingTime": "Tiempo de lectura",
+  "statsTrendVs": "{change} vs {period}",
+  "@statsTrendVs": {
+    "placeholders": {
+      "change": { "type": "String" },
+      "period": { "type": "String" }
+    }
+  },
+  "statsDailyAverage": "≈ {minutes}m al día",
+  "@statsDailyAverage": {
+    "placeholders": {
+      "minutes": { "type": "num" }
+    }
+  },
+  "statsDayStreak": "Racha de días",
+  "statsDaysWord": "días",
+  "statsDaysCount": "{count} días",
+  "@statsDaysCount": {
+    "placeholders": {
+      "count": { "type": "num" }
+    }
+  },
+  "statsBestDays": "Mejor: {count} días",
+  "@statsBestDays": {
+    "placeholders": {
+      "count": { "type": "num" }
+    }
+  },
+  "statsPages": "Páginas",
+  "statsChaptersCount": "{count} capítulos",
+  "@statsChaptersCount": {
+    "placeholders": {
+      "count": { "type": "String" }
+    }
+  },
+  "statsSeries": "series",
+  "statsSessions": "sesiones",
+  "statsPerSession": "por sesión",
+  "statsLastSevenDays": "Últimos 7 días",
+  "statsDaysSummary": "{minutes}m · {active} de 7 días",
+  "@statsDaysSummary": {
+    "placeholders": {
+      "minutes": { "type": "num" },
+      "active": { "type": "num" }
+    }
+  },
+  "statsPeak": "Máximo · {day}",
+  "@statsPeak": {
+    "placeholders": {
+      "day": { "type": "String" }
+    }
+  },
+  "statsMinutesPerDay": "minutos leídos por día",
+  "statsTopSeries": "Series principales",
+  "statsSeriesRead": "{count} series leídas",
+  "@statsSeriesRead": {
+    "placeholders": {
+      "count": { "type": "num" }
+    }
+  },
+  "statsMoreSeries": "+ {count} series más",
+  "@statsMoreSeries": {
+    "placeholders": {
+      "count": { "type": "num" }
+    }
+  },
+  "statsCompareYesterday": "ayer",
+  "statsCompareWeek": "la semana pasada",
+  "statsCompareMonth": "el mes pasado",
+  "statsCompareYear": "el año pasado",
+  "statsCompareAllTime": "todo el tiempo",
   "statsOtherManga": "Otros mangas",
   "statsMinutes": "{minutes} minutos",
   "@statsMinutes": {

@@ -2138,6 +2138,12 @@ abstract class AppLocalizations {
   /// **'Three months'**
   String get statsTimeThreeMonths;
 
+  /// No description provided for @statsTimeYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Year'**
+  String get statsTimeYear;
+
   /// No description provided for @statsTimeAllTime.
   ///
   /// In en, this message translates to:
@@ -2149,6 +2155,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Favorites'**
   String get statsFavorites;
+
+  /// No description provided for @statsAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get statsAll;
+
+  /// No description provided for @statsReadingTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading time'**
+  String get statsReadingTime;
+
+  /// No description provided for @statsTrendVs.
+  ///
+  /// In en, this message translates to:
+  /// **'{change} vs {period}'**
+  String statsTrendVs(String change, String period);
+
+  /// No description provided for @statsDailyAverage.
+  ///
+  /// In en, this message translates to:
+  /// **'≈ {minutes}m a day'**
+  String statsDailyAverage(num minutes);
+
+  /// No description provided for @statsDayStreak.
+  ///
+  /// In en, this message translates to:
+  /// **'Day streak'**
+  String get statsDayStreak;
+
+  /// No description provided for @statsDaysWord.
+  ///
+  /// In en, this message translates to:
+  /// **'days'**
+  String get statsDaysWord;
+
+  /// No description provided for @statsDaysCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} days'**
+  String statsDaysCount(num count);
+
+  /// No description provided for @statsBestDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Best {count} days'**
+  String statsBestDays(num count);
+
+  /// No description provided for @statsPages.
+  ///
+  /// In en, this message translates to:
+  /// **'Pages'**
+  String get statsPages;
+
+  /// No description provided for @statsChaptersCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} chapters'**
+  String statsChaptersCount(String count);
+
+  /// No description provided for @statsSeries.
+  ///
+  /// In en, this message translates to:
+  /// **'series'**
+  String get statsSeries;
+
+  /// No description provided for @statsSessions.
+  ///
+  /// In en, this message translates to:
+  /// **'sessions'**
+  String get statsSessions;
+
+  /// No description provided for @statsPerSession.
+  ///
+  /// In en, this message translates to:
+  /// **'per session'**
+  String get statsPerSession;
+
+  /// No description provided for @statsLastSevenDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 7 days'**
+  String get statsLastSevenDays;
+
+  /// No description provided for @statsDaysSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes}m · {active} of 7 days'**
+  String statsDaysSummary(num minutes, num active);
+
+  /// No description provided for @statsPeak.
+  ///
+  /// In en, this message translates to:
+  /// **'Peak · {day}'**
+  String statsPeak(String day);
+
+  /// No description provided for @statsMinutesPerDay.
+  ///
+  /// In en, this message translates to:
+  /// **'minutes read per day'**
+  String get statsMinutesPerDay;
+
+  /// No description provided for @statsTopSeries.
+  ///
+  /// In en, this message translates to:
+  /// **'Top series'**
+  String get statsTopSeries;
+
+  /// No description provided for @statsSeriesRead.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} series read'**
+  String statsSeriesRead(num count);
+
+  /// No description provided for @statsMoreSeries.
+  ///
+  /// In en, this message translates to:
+  /// **'+ {count} more series'**
+  String statsMoreSeries(num count);
+
+  /// No description provided for @statsCompareYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'yesterday'**
+  String get statsCompareYesterday;
+
+  /// No description provided for @statsCompareWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'last week'**
+  String get statsCompareWeek;
+
+  /// No description provided for @statsCompareMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'last month'**
+  String get statsCompareMonth;
+
+  /// No description provided for @statsCompareYear.
+  ///
+  /// In en, this message translates to:
+  /// **'last year'**
+  String get statsCompareYear;
+
+  /// No description provided for @statsCompareAllTime.
+  ///
+  /// In en, this message translates to:
+  /// **'all time'**
+  String get statsCompareAllTime;
 
   /// No description provided for @statsOtherManga.
   ///
