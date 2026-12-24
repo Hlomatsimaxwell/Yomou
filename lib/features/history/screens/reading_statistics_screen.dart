@@ -1,16 +1,19 @@
 import 'dart:math' as math;
 
 import 'package:intl/intl.dart' as intl;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_material_design_icons/flutter_material_design_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomou/core/database/database_helper.dart';
+import 'package:yomou/data/providers/sources_provider.dart';
 import 'package:yomou/core/theme/amoled.dart';
 import 'package:yomou/core/widgets/empty_state.dart';
 import 'package:yomou/core/widgets/ios/ios_press.dart';
 import 'package:yomou/core/widgets/ios/ios_sheet.dart';
 import 'package:yomou/core/widgets/ios/ios_toast.dart';
 import 'package:yomou/features/history/providers/history_provider.dart';
+import 'package:yomou/features/history/providers/reading_statistics_demo.dart';
 import 'package:yomou/features/history/providers/reading_statistics_provider.dart';
 import 'package:yomou/features/history/widgets/manga_stats_sheet.dart';
 import 'package:yomou/l10n/generated/app_localizations.dart';
@@ -43,10 +46,39 @@ class _ReadingStatisticsScreenState
   Color get _neutralCard =>
       _dark ? const Color(0xFF121512) : const Color(0xFFEFF2EF);
 
-  void _showOverflowMenu() {
-    final l = AppLocalizations.of(context);
+  Widget _menuRow({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final fg = dark ? Colors.white : const Color(0xFF1C1B1F);
+    return AppPress(
+      onTap: onTap,
+      child: SizedBox(
+        height: 48,
+        child: Row(
+          children: [
+            Icon(icon, color: fg, size: 22),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: fg,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showOverflowMenu() {
+    final l = AppLocalizations.of(context);
 
     showIosSheet(
       context,
@@ -56,36 +88,46 @@ class _ReadingStatisticsScreenState
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AppPress(
+              _menuRow(
+                icon: MdiIcons.deleteOutline,
+                label: l.statsClear,
                 onTap: () {
                   Navigator.pop(sheetContext);
                   _confirmClearStatistics();
                 },
-                child: SizedBox(
-                  height: 48,
-                  child: Row(
-                    children: [
-                      Icon(MdiIcons.deleteOutline, color: fg, size: 22),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Text(
-                          l.statsClear,
-                          style: TextStyle(
-                            color: fg,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ),
+              if (kDebugMode) ...[
+                _menuRow(
+                  icon: MdiIcons.flaskOutline,
+                  label: 'Seed dummy stats',
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    await seedDummyStatistics();
+                    _refreshAfterDemoChange('Dummy stats seeded');
+                  },
+                ),
+                _menuRow(
+                  icon: MdiIcons.flaskOffOutline,
+                  label: 'Remove dummy stats',
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    await clearDummyStatistics();
+                    _refreshAfterDemoChange('Dummy stats removed');
+                  },
+                ),
+              ],
             ],
           ),
         );
       },
     );
+  }
+
+  void _refreshAfterDemoChange(String message) {
+    bumpHistoryRevision(ref);
+    ref.invalidate(readingStatisticsProvider);
+    ref.invalidate(historyProvider);
+    if (mounted) showIosToast(context, message: message);
   }
 
   Future<void> _confirmClearStatistics() async {
@@ -170,6 +212,35 @@ class _ReadingStatisticsScreenState
       };
 
   static String _duration(int minutes) => '${minutes ~/ 60}h ${minutes % 60}m';
+
+  /// Compact pill duration: drops the leading "0h" for sub-hour read times.
+  static String _compactDuration(int minutes) =>
+      minutes < 60 ? '${minutes}m' : _duration(minutes);
+
+  static String _displaySource(
+    String raw,
+    List<Map<String, dynamic>> sourceRows,
+  ) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    final compact = trimmed.toLowerCase().replaceAll(RegExp(r'[\s_-]'), '');
+    for (final row in sourceRows) {
+      final name = (row['name'] as String?)?.trim() ?? '';
+      if (name.toLowerCase().replaceAll(RegExp(r'[\s_-]'), '') == compact) {
+        return name;
+      }
+    }
+    final isSlug = trimmed == trimmed.toLowerCase();
+    final spaced = isSlug
+        ? trimmed.replaceAllMapped(
+            RegExp(r'([a-z])([A-Z])'), (m) => '${m[1]} ${m[2]}')
+        : trimmed;
+    return spaced
+        .split(RegExp(r'[\s_-]+'))
+        .map((word) =>
+            word.isEmpty ? word : word[0].toUpperCase() + word.substring(1))
+        .join(' ');
+  }
 
   static BorderRadius _radius(double tl, double tr, double bl, double br) =>
       BorderRadius.only(
@@ -866,7 +937,8 @@ class _ReadingStatisticsScreenState
         .fold<int>(0, (sum, s) => sum + s.minutes);
     final cardBg = _dark ? const Color(0xFF161916) : const Color(0xFFEFF2EF);
     final subtitleColor =
-        _dark ? const Color(0xFFA8ACA8) : const Color(0xFF5F6368);
+        _dark ? const Color(0xFFB0B5B0) : const Color(0xFF5F6368);
+    final sourceRows = ref.watch(sourcesProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -895,7 +967,14 @@ class _ReadingStatisticsScreenState
           ),
         ),
         for (var i = 0; i < top.length; i++) ...[
-          _buildSeriesCard(top[i], _seriesAccents[i], cardBg, subtitleColor, l),
+          _buildSeriesCard(
+            top[i],
+            _seriesAccents[i],
+            cardBg,
+            subtitleColor,
+            sourceRows,
+            l,
+          ),
           if (i != top.length - 1) const SizedBox(height: 9),
         ],
         if (more > 0)
@@ -915,11 +994,12 @@ class _ReadingStatisticsScreenState
     ({Color pill, Color fill}) accent,
     Color cardBg,
     Color subtitleColor,
+    List<Map<String, dynamic>> sourceRows,
     AppLocalizations l,
   ) {
     final parts = <String>[];
     if (slice.sourceId != null && slice.sourceId!.trim().isNotEmpty) {
-      parts.add(slice.sourceId!.trim());
+      parts.add(_displaySource(slice.sourceId!, sourceRows));
     }
     parts.add(slice.chaptersRead == 1
         ? l.statsOneChapter
@@ -951,15 +1031,15 @@ class _ReadingStatisticsScreenState
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(11),
               child: SizedBox(
                 width: 64,
-                height: 88,
+                height: 86,
                 child: slice.coverUrl != null && slice.coverUrl!.isNotEmpty
                     ? CachedMangaImage(
                         imageUrl: slice.coverUrl!,
                         width: 64,
-                        height: 88,
+                        height: 86,
                         fit: BoxFit.cover,
                         errorWidget: (_, _, _) => _coverPlaceholder(),
                       )
@@ -997,10 +1077,10 @@ class _ReadingStatisticsScreenState
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: Text(
-                          _duration(slice.minutes),
+                          _compactDuration(slice.minutes),
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 11,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -1022,11 +1102,12 @@ class _ReadingStatisticsScreenState
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
+                        child: SizedBox(
+                          height: 8,
                           child: LinearProgressIndicator(
                             value: (percent ?? 0) / 100,
-                            minHeight: 7,
+                            minHeight: 8,
+                            borderRadius: BorderRadius.circular(8),
                             color: accent.fill,
                             backgroundColor: _dark
                                 ? const Color(0xFF2B2E2B)
