@@ -296,7 +296,15 @@
     }
   },
   "statsDayStreak": "Racha de días",
+  "statsDayWord": "día",
   "statsDaysWord": "días",
+  "statsOneDayTracked": "1 día registrado",
+  "statsDaysTracked": "{count} días registrados",
+  "@statsDaysTracked": {
+    "placeholders": {
+      "count": { "type": "num" }
+    }
+  },
   "statsDaysCount": "{count} días",
   "@statsDaysCount": {
     "placeholders": {

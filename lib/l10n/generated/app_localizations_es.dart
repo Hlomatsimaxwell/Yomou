@@ -1173,7 +1173,18 @@ class AppLocalizationsEs extends AppLocalizations {
   String get statsDayStreak => 'Racha de días';
 
   @override
+  String get statsDayWord => 'día';
+
+  @override
   String get statsDaysWord => 'días';
+
+  @override
+  String get statsOneDayTracked => '1 día registrado';
+
+  @override
+  String statsDaysTracked(num count) {
+    return '$count días registrados';
+  }
 
   @override
   String statsDaysCount(num count) {

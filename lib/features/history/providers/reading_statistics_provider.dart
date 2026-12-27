@@ -57,6 +57,7 @@ class ReadingStatsOverview {
     required this.lastSevenDays,
     required this.dailyAverageMinutes,
     required this.range,
+    required this.spanDays,
     this.pagesRead,
     this.sessions,
     this.averageSessionMinutes,
@@ -73,6 +74,9 @@ class ReadingStatsOverview {
   final List<int> lastSevenDays;
   final int dailyAverageMinutes;
   final StatsTimeRange range;
+
+  /// Number of days the selected range spans (used for "days tracked").
+  final int spanDays;
 
   /// Populated only when the range contains imported reading sessions
   /// (Kotatsu backups). Null means Yomou has no measured data for these
@@ -338,6 +342,7 @@ final readingStatisticsProvider =
     lastSevenDays: lastSevenDays,
     dailyAverageMinutes: dailyAverageMinutes,
     range: range,
+    spanDays: spanDays,
     pagesRead: current.sessions > 0 ? current.pages : null,
     sessions: current.sessions > 0 ? current.sessions : null,
     averageSessionMinutes: current.sessions > 0

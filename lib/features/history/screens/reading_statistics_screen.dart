@@ -217,6 +217,15 @@ class _ReadingStatisticsScreenState
   static String _compactDuration(int minutes) =>
       minutes < 60 ? '${minutes}m' : _duration(minutes);
 
+  static String _compactCount(num value) {
+    if (value >= 10000) {
+      final k = value / 1000;
+      final text = k >= 100 ? k.round().toString() : k.toStringAsFixed(1);
+      return text.endsWith('.0') ? '${text.substring(0, text.length - 2)}k' : '${text}k';
+    }
+    return intl.NumberFormat.decimalPattern().format(value);
+  }
+
   static String _displaySource(
     String raw,
     List<Map<String, dynamic>> sourceRows,
@@ -424,13 +433,17 @@ class _ReadingStatisticsScreenState
     required bool selected,
     required VoidCallback onTap,
   }) {
+    final scheme = Theme.of(context).colorScheme;
+    final fg = selected
+        ? scheme.onSecondaryContainer
+        : (_dark ? const Color(0xFFE0E0E0) : const Color(0xFF2C2F2C));
     return AppPress(
       onTap: onTap,
       child: Container(
         height: 32,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFF7A5B14) : Colors.transparent,
+          color: selected ? scheme.secondaryContainer : Colors.transparent,
           borderRadius: BorderRadius.circular(8),
           border: selected
               ? null
@@ -441,15 +454,13 @@ class _ReadingStatisticsScreenState
           mainAxisSize: MainAxisSize.min,
           children: [
             if (selected) ...[
-              const Icon(MdiIcons.check, size: 14, color: Color(0xFFF2DE9C)),
+              Icon(MdiIcons.check, size: 14, color: fg),
               const SizedBox(width: 4),
             ],
             Text(
               label,
               style: TextStyle(
-                color: selected
-                    ? const Color(0xFFF2DE9C)
-                    : (_dark ? const Color(0xFFE0E0E0) : const Color(0xFF2C2F2C)),
+                color: fg,
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
               ),
@@ -489,10 +500,17 @@ class _ReadingStatisticsScreenState
     final minutes = overview.totalMinutes % 60;
     final trend = overview.trendPercent;
     final up = trend != null && trend >= 0;
-    final trendText = l.statsTrendVs(
-      trend == null ? '—' : '${up ? '+' : ''}${trend.round()}%',
-      _comparisonLabel(l, overview.range),
-    );
+    final showTrend = trend != null &&
+        overview.range != StatsTimeRange.allTime &&
+        overview.range != StatsTimeRange.year;
+    final trendText = showTrend
+        ? l.statsTrendVs(
+            '${up ? '+' : ''}${trend.round()}%',
+            _comparisonLabel(l, overview.range),
+          )
+        : (overview.spanDays == 1
+            ? l.statsOneDayTracked
+            : l.statsDaysTracked(overview.spanDays));
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -506,9 +524,14 @@ class _ReadingStatisticsScreenState
           Container(
             width: 44,
             height: 44,
-            decoration: const BoxDecoration(
+            decoration: const ShapeDecoration(
               color: Color(0xFFFFE066),
-              shape: BoxShape.circle,
+              shape: StarBorder(
+                points: 8,
+                innerRadiusRatio: 0.82,
+                pointRounding: 0.55,
+                valleyRounding: 0.35,
+              ),
             ),
             alignment: Alignment.center,
             child: const Icon(
@@ -562,17 +585,21 @@ class _ReadingStatisticsScreenState
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (trend != null) ...[
-                  Icon(
-                    up ? MdiIcons.trendingUp : MdiIcons.trendingDown,
-                    size: 12,
-                    color: Colors.white,
+                Icon(
+                  showTrend
+                      ? (up ? MdiIcons.trendingUp : MdiIcons.trendingDown)
+                      : MdiIcons.fire,
+                  size: 12,
+                  color: Colors.white,
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    trendText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 10),
                   ),
-                  const SizedBox(width: 4),
-                ],
-                Text(
-                  trendText,
-                  style: const TextStyle(color: Colors.white, fontSize: 10),
                 ),
               ],
             ),
@@ -619,7 +646,8 @@ class _ReadingStatisticsScreenState
                   ),
                 ),
                 TextSpan(
-                  text: ' ${l.statsDaysWord}',
+                  text:
+                      ' ${overview.currentStreak == 1 ? l.statsDayWord : l.statsDaysWord}',
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w400,
@@ -682,8 +710,7 @@ class _ReadingStatisticsScreenState
             child: Text(
               overview.pagesRead == null
                   ? '—'
-                  : intl.NumberFormat.decimalPattern(l.localeName)
-                      .format(overview.pagesRead),
+                  : _compactCount(overview.pagesRead!),
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 26,
@@ -732,8 +759,7 @@ class _ReadingStatisticsScreenState
             child: _buildMetricTile(
               value: overview.sessions == null
                   ? '—'
-                  : intl.NumberFormat.decimalPattern(l.localeName)
-                      .format(overview.sessions),
+                  : _compactCount(overview.sessions!),
               label: l.statsSessions,
               color: const Color(0xFF512DA8),
               labelColor: const Color(0xFFE5D9FF),
@@ -795,6 +821,7 @@ class _ReadingStatisticsScreenState
 
   Widget _buildLastSevenDays(ReadingStatsOverview overview) {
     final l = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final days = overview.lastSevenDays;
     final maxMinutes = days.reduce(math.max);
     final total = days.fold<int>(0, (sum, m) => sum + m);
@@ -808,6 +835,11 @@ class _ReadingStatisticsScreenState
     final peakDay = maxMinutes > 0
         ? weekdays.format(today.subtract(Duration(days: 6 - peakIdx)))
         : '—';
+    final peakLabel = Color.alphaBlend(
+      scheme.primary.withValues(alpha: _dark ? 0.28 : 0.18),
+      _dark ? const Color(0xFF1A1D1A) : const Color(0xFFE5E9E5),
+    );
+    final peakLabelFg = _dark ? const Color(0xFFD8E2D8) : scheme.primary;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -845,14 +877,15 @@ class _ReadingStatisticsScreenState
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF6E1F1A),
+                  color: peakLabel,
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
                   l.statsPeak(peakDay),
-                  style: const TextStyle(
-                    color: Color(0xFFF7C8C5),
+                  style: TextStyle(
+                    color: peakLabelFg,
                     fontSize: 10,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -860,42 +893,21 @@ class _ReadingStatisticsScreenState
           ),
           const SizedBox(height: 16),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               for (var i = 0; i < 7; i++) ...[
                 Expanded(
-                  child: Column(
-                    children: [
-                      SizedBox(
-                        width: 44,
-                        height: 44,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: maxMinutes <= 0 || days[i] <= 0
-                                ? (_dark
-                                    ? const Color(0xFF2B2E2B)
-                                    : const Color(0xFFD5DBD5))
-                                : Color.lerp(
-                                    _dark
-                                        ? const Color(0xFF2B2E2B)
-                                        : const Color(0xFFD5DBD5),
-                                    const Color(0xFF9AD995),
-                                    0.35 + 0.65 * days[i] / maxMinutes,
-                                  ),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      _buildDayLabel(
-                        weekdays
-                            .format(today.subtract(Duration(days: 6 - i)))
-                            .substring(0, 1),
-                        isToday: i == 6,
-                      ),
-                    ],
+                  child: _buildDayBar(
+                    minutes: days[i],
+                    maxMinutes: maxMinutes,
+                    label: weekdays
+                        .format(today.subtract(Duration(days: 6 - i)))
+                        .substring(0, 1),
+                    isToday: i == 6,
+                    isPeak: maxMinutes > 0 && i == peakIdx,
                   ),
                 ),
-                if (i != 6) const SizedBox(width: 6),
+                if (i != 6) const SizedBox(width: 8),
               ],
             ],
           ),
@@ -909,22 +921,91 @@ class _ReadingStatisticsScreenState
     );
   }
 
+  Widget _buildDayBar({
+    required int minutes,
+    required int maxMinutes,
+    required String label,
+    required bool isToday,
+    required bool isPeak,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final track = _dark ? const Color(0xFF2B2E2B) : const Color(0xFFD5DBD5);
+    final active = minutes > 0;
+    final fraction = !active || maxMinutes <= 0
+        ? 0.0
+        : (minutes / maxMinutes).clamp(0.12, 1.0);
+    final fill = isPeak
+        ? const Color(0xFFFFC8BA)
+        : Color.alphaBlend(
+            scheme.primary.withValues(alpha: _dark ? 0.55 : 0.32),
+            _dark ? const Color(0xFF202420) : const Color(0xFFE5EBE4),
+          );
+    final valueColor = isPeak ? const Color(0xFF2A1512) : scheme.onPrimaryContainer;
+
+    return Column(
+      children: [
+        SizedBox(
+          height: 148,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: track),
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: FractionallySizedBox(
+                  heightFactor: fraction,
+                  widthFactor: 1,
+                  child: active
+                      ? Container(
+                          decoration: BoxDecoration(
+                            color: fill,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          alignment: Alignment.topCenter,
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            '$minutes',
+                            style: TextStyle(
+                              color: valueColor,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        )
+                      : const SizedBox.expand(),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        _buildDayLabel(label, isToday: isToday),
+      ],
+    );
+  }
+
   Widget _buildDayLabel(String label, {required bool isToday}) {
+    final scheme = Theme.of(context).colorScheme;
+    final fg = isToday
+        ? (ThemeData.estimateBrightnessForColor(scheme.primary) == Brightness.dark
+            ? Colors.white
+            : const Color(0xFF111A11))
+        : _muted;
     final text = Text(
       label,
       style: TextStyle(
-        color: isToday ? const Color(0xFF111A11) : _muted,
+        color: fg,
         fontSize: 10,
         fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
       ),
     );
     if (!isToday) return text;
     return Container(
-      width: 18,
-      height: 18,
+      width: 22,
+      height: 22,
       alignment: Alignment.center,
-      decoration: const BoxDecoration(
-        color: Color(0xFF9AD995),
+      decoration: BoxDecoration(
+        color: scheme.primary,
         shape: BoxShape.circle,
       ),
       child: text,

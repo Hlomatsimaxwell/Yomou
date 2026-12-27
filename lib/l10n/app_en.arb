@@ -525,7 +525,15 @@
     }
   },
   "statsDayStreak": "Day streak",
+  "statsDayWord": "day",
   "statsDaysWord": "days",
+  "statsOneDayTracked": "1 day tracked",
+  "statsDaysTracked": "{count} days tracked",
+  "@statsDaysTracked": {
+    "placeholders": {
+      "count": { "type": "num" }
+    }
+  },
   "statsDaysCount": "{count} days",
   "@statsDaysCount": {
     "placeholders": {

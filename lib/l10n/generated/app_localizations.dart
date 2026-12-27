@@ -2186,11 +2186,29 @@ abstract class AppLocalizations {
   /// **'Day streak'**
   String get statsDayStreak;
 
+  /// No description provided for @statsDayWord.
+  ///
+  /// In en, this message translates to:
+  /// **'day'**
+  String get statsDayWord;
+
   /// No description provided for @statsDaysWord.
   ///
   /// In en, this message translates to:
   /// **'days'**
   String get statsDaysWord;
+
+  /// No description provided for @statsOneDayTracked.
+  ///
+  /// In en, this message translates to:
+  /// **'1 day tracked'**
+  String get statsOneDayTracked;
+
+  /// No description provided for @statsDaysTracked.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} days tracked'**
+  String statsDaysTracked(num count);
 
   /// No description provided for @statsDaysCount.
   ///
