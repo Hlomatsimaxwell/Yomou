@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_material_design_icons/flutter_material_design_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomou/core/backup/saf_directory_picker.dart';
+import 'package:yomou/core/widgets/ios/ios_toast.dart';
 import 'package:yomou/core/widgets/responsive.dart';
 import 'package:yomou/features/settings/providers/download_settings_provider.dart';
 import 'package:yomou/features/settings/screens/manga_directories_screen.dart';
@@ -214,7 +215,21 @@ class DownloadsSettingsScreen extends ConsumerWidget {
       title: l.dlsFolderTitle,
       options: _folderOptions(l, s),
       selected: s.downloadsFolder,
-      onSelect: notifier.setDownloadsFolder,
+      onSelect: (folderId) async {
+        // Never point chapter downloads at a folder Yomou can't actually
+        // write to (e.g. an unmounted SD card or a SAF tree outside our grant).
+        final path = await resolveDownloadLocationPath(folderId);
+        if (!context.mounted) return;
+        if (path == null ||
+            path.isEmpty ||
+            !await isDirWritable(path)) {
+          if (!context.mounted) return;
+          showIosToast(context, message: l.dlsNoWritePermission);
+          return;
+        }
+        await notifier.setDownloadsFolder(folderId);
+        await markDirAsNoMedia(folderId);
+      },
     );
   }
 

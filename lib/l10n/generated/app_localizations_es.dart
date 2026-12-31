@@ -341,7 +341,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get dlsAdd => 'Add';
 
   @override
-  String get dlsDefaultMarker => 'Default directory';
+  String get dlsDefaultCaption => 'Default directory for downloading manga';
 
   @override
   String get dlsDefaultSet => 'Default directory updated';
@@ -833,35 +833,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get screenshotPolicyBlock => 'Bloquear';
 
   @override
-  String get appLockEnterTitle => 'Introduce el PIN';
-
-  @override
-  String get appLockEnterSubtitle =>
-      'Introduce tu PIN de 4 dígitos para abrir Yomou';
-
-  @override
-  String get appLockSetTitle => 'Establece un PIN';
-
-  @override
-  String get appLockSetSubtitle =>
-      'Elige un PIN de 4 dígitos para proteger la app';
-
-  @override
-  String get appLockVerifyTitle => 'Introduce el PIN actual';
-
-  @override
-  String get appLockVerifySubtitle => 'Confirma tu PIN actual';
-
-  @override
-  String get appLockWrongPin => 'PIN incorrecto, inténtalo de nuevo';
-
-  @override
-  String get appLockCancel => 'Cancelar';
-
-  @override
-  String get appLockUseBiometric => 'Usar biometría';
-
-  @override
   String get appLockBiometricReason => 'Desbloquear Yomou';
 
   @override
@@ -869,11 +840,18 @@ class AppLocalizationsEs extends AppLocalizations {
       'El desbloqueo biométrico no está disponible en este dispositivo';
 
   @override
-  String get appearanceBiometricUnlock => 'Desbloquear con biometría';
+  String get appLockUnavailable =>
+      'El bloqueo del dispositivo o la biometría no están disponibles en este dispositivo';
 
   @override
-  String get appearanceBiometricUnlockSubtitle =>
-      'Usa huella o rostro para desbloquear la app';
+  String get appLockSystemSubtitle =>
+      'Usa tu huella, rostro o PIN del dispositivo para desbloquear Yomou';
+
+  @override
+  String get appLockUnlock => 'Desbloquear';
+
+  @override
+  String get appLockTurnOff => 'Desactivar el bloqueo de la app';
 
   @override
   String get appearanceAppLockTimeout => 'Tiempo de bloqueo';

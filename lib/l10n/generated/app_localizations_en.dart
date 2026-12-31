@@ -338,7 +338,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dlsAdd => 'Add';
 
   @override
-  String get dlsDefaultMarker => 'Default directory';
+  String get dlsDefaultCaption => 'Default directory for downloading manga';
 
   @override
   String get dlsDefaultSet => 'Default directory updated';
@@ -822,33 +822,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get screenshotPolicyBlock => 'Block';
 
   @override
-  String get appLockEnterTitle => 'Enter PIN';
-
-  @override
-  String get appLockEnterSubtitle => 'Enter your 4-digit PIN to open Yomou';
-
-  @override
-  String get appLockSetTitle => 'Set PIN';
-
-  @override
-  String get appLockSetSubtitle => 'Choose a 4-digit PIN to protect the app';
-
-  @override
-  String get appLockVerifyTitle => 'Enter current PIN';
-
-  @override
-  String get appLockVerifySubtitle => 'Confirm your current PIN';
-
-  @override
-  String get appLockWrongPin => 'Wrong PIN, try again';
-
-  @override
-  String get appLockCancel => 'Cancel';
-
-  @override
-  String get appLockUseBiometric => 'Use biometrics';
-
-  @override
   String get appLockBiometricReason => 'Unlock Yomou';
 
   @override
@@ -856,11 +829,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'Biometric unlock is not available on this device';
 
   @override
-  String get appearanceBiometricUnlock => 'Unlock with biometrics';
+  String get appLockUnavailable =>
+      'Device lock or biometrics are not available on this device';
 
   @override
-  String get appearanceBiometricUnlockSubtitle =>
-      'Use fingerprint or face to unlock the app';
+  String get appLockSystemSubtitle =>
+      'Use your fingerprint, face, or device PIN to unlock Yomou';
+
+  @override
+  String get appLockUnlock => 'Unlock';
+
+  @override
+  String get appLockTurnOff => 'Turn off app lock';
 
   @override
   String get appearanceAppLockTimeout => 'Lock timeout';

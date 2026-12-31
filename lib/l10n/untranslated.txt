@@ -29,7 +29,7 @@
     "dlsAddCustom",
     "dlsAddCustomSubtitle",
     "dlsAdd",
-    "dlsDefaultMarker",
+    "dlsDefaultCaption",
     "dlsDefaultSet",
     "dlsDirAdded",
     "dlsWarning",

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -32,7 +34,22 @@ const _channel = MethodChannel('com.hlomatsi.yomou/storage');
 Future<StorageStats?> getStorageStats(String path) async {
   if (path.isEmpty) return null;
   try {
-    final map = await _channel.invokeMapMethod<String, int>('getStats', path);
+    var target = path;
+    // Android's StatFs throws when the path doesn't exist yet (e.g. a fresh
+    // install's `chapters` folder before the first download). A missing folder
+    // sits on the same filesystem as its nearest existing ancestor, so fall
+    // back to that — without walking above /storage into the root partition,
+    // which would report system-disk space for an unmounted SD card.
+    var dir = Directory(target);
+    var hops = 0;
+    while (hops < 8 && !await dir.exists()) {
+      final parent = dir.parent.path;
+      if (parent == target || parent == '/' || parent == '/storage') break;
+      target = parent;
+      dir = dir.parent;
+      hops++;
+    }
+    final map = await _channel.invokeMapMethod<String, int>('getStats', target);
     if (map == null) return null;
     return StorageStats(
       totalBytes: map['total'] ?? 0,

@@ -15,6 +15,7 @@ import 'package:yomou/features/explore/screens/explore_screen.dart';
 import 'package:yomou/features/feed/screens/feed_screen.dart';
 import 'package:yomou/features/feed/providers/updates_provider.dart';
 import 'package:yomou/core/theme/layout.dart';
+import 'package:yomou/core/widgets/floating_nav_bar.dart';
 import 'package:yomou/core/widgets/ios/ios_toast.dart';
 import 'package:yomou/core/widgets/responsive.dart';
 import 'package:yomou/features/reader/screens/reader_screen.dart';
@@ -30,8 +31,9 @@ import 'package:yomou/data/models/chapter.dart';
 import 'package:yomou/data/providers/sources_provider.dart';
 import 'package:yomou/features/settings/providers/appearance_provider.dart';
 import 'package:yomou/features/settings/providers/cache_settings_provider.dart';
+import 'package:yomou/core/utils/resilient_prefs.dart';
 import 'package:yomou/core/security/app_lock.dart';
-import 'package:yomou/core/security/pin_lock_screen.dart';
+import 'package:yomou/core/security/app_lock_screen.dart';
 import 'package:yomou/core/deep_links.dart';
 import 'package:yomou/core/diagnostics/source_selftest.dart';
 import 'package:yomou/core/haptics.dart';
@@ -44,7 +46,6 @@ import 'package:yomou/features/whats_new/whats_new_sheet.dart';
 import 'package:yomou/core/changelog/changelog.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:yomou/l10n/generated/app_localizations.dart';
-import 'package:flutter_material_design_icons/flutter_material_design_icons.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 /// Navigator handle used to route notification taps (deep link) after the
@@ -56,6 +57,7 @@ GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  ensureResilientSharedPreferences();
 
   // Chapter dates on multilingual sources (MangaThemesia and friends) are
   // formatted with the site's own locale, so the month-name tables have to be
@@ -379,13 +381,13 @@ class _YomouAppState extends ConsumerState<YomouApp>
                       .copyWith(textScaler: TextScaler.noScaling),
                   child: child!,
                 ),
-                // Sits above every route so the PIN lock covers the whole app
-                // (reader, detail views, settings) whenever it's active.
+                // Sits above every route so the lock cover hides the whole app
+                // (reader, detail views, settings) until system auth succeeds.
                 Consumer(
                   builder: (context, ref, _) {
                     final lock = ref.watch(appLockProvider);
                     return lock.locked
-                        ? const PinLockScreen()
+                        ? const AppLockScreen()
                         : const SizedBox.shrink();
                   },
                 ),
@@ -509,7 +511,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // A cold start counts as "away": lock before the first frame if enabled.
     final lock = ref.read(appLockProvider);
     final protect = ref.read(appearanceSettingsProvider).protectApp;
-    if (!lock.locked && lock.hasPin && protect) {
+    if (!lock.locked && protect) {
       ref.read(appLockProvider.notifier).setLocked(true);
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -545,8 +547,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _persistLastUsed(index);
   }
 
-  // Re-locks the app (if a PIN is set and "Protect the app" is on) whenever
-  // Yomou returns from the background. Ignore `inactive` (biometric/system
+  // Re-locks the app ("Protect the app" on) whenever Yomou returns from the
+  // background after the timeout. Ignore `inactive` (biometric/system
   // prompts can trigger it) to avoid lock loops.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -572,7 +574,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         if (!suppress &&
             elapsedOk &&
             !lock.locked &&
-            lock.hasPin &&
             protect &&
             !lockController.biometricAuthInProgress) {
           lockController.setLocked(true);
@@ -763,11 +764,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // opposite ends of the display, and wastes the width the content wants.
     final useRail = usesWideLayout(context);
 
-    // On tablet/wide layout the FAB can live on every tab without crowding
-    // the nav rail. On mobile it stays hidden to avoid covering the bottom nav.
+    // Follows the "Show floating Continue button" setting on every layout:
+    // inside the side rail on wide screens, and beside the floating pill (or
+    // docked above the solid bar) on phones. It hides on scroll-down together
+    // with the rest of the bottom chrome unless pinNavUiOnScroll is on.
     final showFab =
         settings.showFloatingContinueButton &&
-        useRail &&
         enabledTabs.contains(_currentIndex);
     _visitedTabs.add(_currentIndex);
 
@@ -928,132 +930,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     List<int> enabledTabs, {
     required bool showFab,
   }) {
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: SafeArea(
-        top: false,
-        bottom: true,
-        child: Padding(
-          padding: EdgeInsets.only(
-            left: kBottomBarSideMargin,
-            right: kBottomBarSideMargin,
-            bottom: kBottomBarBottomMargin,
-          ),
-          // The pill and the Continue FAB are a single group and centre
-          // together. Left-aligning the pill whenever a FAB was present pushed
-          // the nav and the button to opposite ends of anything wider than a
-          // phone -- a hand's width of dead space between the two, on exactly
-          // the devices that had room to spare.
-          child: Center(
-            heightFactor: 1,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Flexible(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: kFloatingPillMaxWidth,
-                    ),
-                    child: _buildFloatingPill(
-                      context,
-                      updatesCount,
-                      accent,
-                      settings,
-                      enabledTabs,
-                    ),
-                  ),
-                ),
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  alignment: Alignment.centerRight,
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    transitionBuilder: (child, animation) => FadeTransition(
-                      opacity: animation,
-                      child: ScaleTransition(scale: animation, child: child),
-                    ),
-                    child: showFab
-                        ? KeyedSubtree(
-                            key: const ValueKey('continue-fab'),
-                            child: Padding(
-                              padding: EdgeInsets.only(
-                                left: 8,
-                              ),
-                              child: _buildContinueFab(accent),
-                            ),
-                          )
-                        : const SizedBox(
-                            key: ValueKey('fab-hidden'),
-                            width: 0,
-                            height: kBottomBarHeight,
-                          ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return FloatingNavBar(
+      updatesCount: updatesCount,
+      accent: accent,
+      currentIndex: _currentIndex,
+      enabledTabs: enabledTabs,
+      showNavLabels: settings.showNavLabels,
+      useFrostedGlass: settings.useFrostedGlass,
+      showFab: showFab,
+      onTabSelected: _onTabTapped,
+      fabBuilder: (_) => _buildContinueFab(accent),
     );
-  }
-
-  Widget _buildFloatingPill(
-    BuildContext context,
-    int updatesCount,
-    Color accent,
-    AppearanceSettings settings,
-    List<int> enabledTabs,
-  ) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final frosted = settings.useFrostedGlass;
-    final pillColor = frosted
-        ? dark
-              ? amoled(context, 0x661C1C1E)
-              : Colors.white.withValues(alpha: 0.62)
-        : dark
-            ? amoled(context, 0xF21C1C1E)
-            : Colors.white;
-    final pillBorder = dark
-        ? const Color(0x332C2C30)
-        : Colors.black.withValues(alpha: 0.08);
-    // Kotatsu-Redo's floating nav is a fully-rounded pill (radius 50) with a
-    // 8dp drop shadow, which is what makes it read as a floating "island"
-    // instead of a docked bar. Mirror that here: pill-shaped corners and an
-    // elevation shadow so the bar lifts off the content behind it.
-    final pill = Container(
-      height: kBottomBarHeight,
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-      decoration: BoxDecoration(
-        color: pillColor,
-        borderRadius: BorderRadius.circular(50),
-        border: Border.all(color: pillBorder),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.18),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: _buildNavRow(updatesCount, accent, settings, enabledTabs),
-      ),
-    );
-    if (frosted) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(50),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: pill,
-        ),
-      );
-    }
-    return pill;
   }
 
   Widget _buildSolidNav(
@@ -1193,81 +1080,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
-  Widget _buildNavRow(
-    int updatesCount,
-    Color accent,
-    AppearanceSettings settings,
-    List<int> enabledTabs,
-  ) {
-    // Pack the items tightly toward the centre with a 4dp rhythm, matching
-    // Kotatsu-Redo's floating bar (spacedBy(4.dp)) so the pill wraps its
-    // content instead of stretching edge-to-edge and reading like a docked bar.
-    final children = <Widget>[];
-    for (var i = 0; i < enabledTabs.length; i++) {
-      if (i > 0) children.add(const SizedBox(width: 4));
-      children.add(Flexible(
-        fit: FlexFit.loose,
-        child: _buildNavItem(enabledTabs[i], updatesCount, accent, settings),
-      ));
-    }
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
-      children: children,
-    );
-  }
-
-  // Updates icon with its unread-count badge.
+  // Updates icon with its unread-count badge (shared with the floating pill).
   Widget _buildUpdatesIcon(
     int badgeCount,
     IconData icon,
     Color color,
     Color accent, {
-    double size = 22,
+    double size = 24,
   }) {
-    return Stack(
-      clipBehavior: Clip.none,
-      alignment: Alignment.center,
-      children: [
-        Icon(icon, size: size, color: color),
-        if (badgeCount > 0)
-          Positioned(
-            top: -4,
-            right: -6,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-              decoration: BoxDecoration(
-                color: accent,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                '$badgeCount',
-                style: TextStyle(
-                  color:
-                      ThemeData.estimateBrightnessForColor(accent) ==
-                          Brightness.dark
-                      ? Colors.white
-                      : Colors.black,
-                  fontSize: 9,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ),
-      ],
+    return UpdatesBadgeIcon(
+      badgeCount: badgeCount,
+      icon: icon,
+      color: color,
+      accent: accent,
+      size: size,
     );
   }
 
-  String _navLabel(BuildContext context, int index) {
-    final l = AppLocalizations.of(context);
-    return switch (index) {
-      0 => l.history,
-      1 => l.favorites,
-      2 => l.suggestions,
-      3 => l.explore,
-      _ => l.updates,
-    };
-  }
+  String _navLabel(BuildContext context, int index) =>
+      navTabLabel(context, index);
 
   /// Side navigation for wide windows, replacing the bottom bar.
   ///
@@ -1432,6 +1263,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       active ? fill : line,
                       color,
                       accent,
+                      size: 24,
                     )
                   : Icon(
                       active ? fill : line,
@@ -1450,147 +1282,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   /// for the same tab. History and Updates repeat one glyph because MDI has no
   /// filled cut of them, which is what Kotatsu's own history and feed selectors
   /// do as well.
-  (IconData, IconData) _navIcons(int index) => switch (index) {
-        0 => (MdiIcons.history, MdiIcons.history),
-        1 => (MdiIcons.heartOutline, MdiIcons.heart),
-        2 => (MdiIcons.lightbulbOutline, MdiIcons.lightbulb),
-        3 => (MdiIcons.compassOutline, MdiIcons.compass),
-        _ => (MdiIcons.rss, MdiIcons.rss),
-      };
-
-  // Icon + label slot (friend's iOS-style bar, Material Design Icons). Every
-  // tab shows icon + small label; the active tab swaps to the fill glyph, tints
-  // with the accent and scales up 5%. Each item is Expanded so the 5 tabs share
-  // the available width evenly; the label is wrapped in FittedBox so it scales
-  // down instead of overflowing on narrow screens.
-  Widget _buildNavItem(
-    int index,
-    int updatesCount,
-    Color accent,
-    AppearanceSettings settings,
-  ) {
-    final active = _currentIndex == index;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final color = active
-        ? accent
-        : dark
-        ? const Color(0xFF8E8E93)
-        : const Color(0xFF49454F);
-    final showLabels = settings.showNavLabels;
-
-    final (line, fill) = _navIcons(index);
-
-    return Semantics(
-      selected: active,
-      button: true,
-      label: _navLabel(context, index),
-      child: SizedBox(
-      height: kBottomBarHeight - 16,
-      child: InkWell(
-        onTap: () => _onTabTapped(index),
-        borderRadius: BorderRadius.circular(20),
-        child: Center(
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 340),
-            curve: Curves.easeOutBack,
-            decoration: BoxDecoration(
-              color: active
-                  ? accent.withValues(
-                      alpha: Theme.of(context).brightness == Brightness.dark
-                          ? 0.26
-                          : 0.16,
-                    )
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            padding: EdgeInsets.symmetric(
-              horizontal: active ? 14 : 12,
-              vertical: active ? 8 : 4,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 260),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: ScaleTransition(
-                      scale: Tween<double>(
-                        begin: 0.92,
-                        end: 1,
-                      ).animate(animation),
-                      child: child,
-                    ),
-                  ),
-                  child: index == 4
-                      ? KeyedSubtree(
-                          key: ValueKey<bool>(active),
-                          child: _buildUpdatesIcon(
-                            updatesCount,
-                            active ? fill : line,
-                            color,
-                            accent,
-                          ),
-                        )
-                      : Icon(
-                          active ? fill : line,
-                          key: ValueKey<bool>(active),
-                          size: 22,
-                          color: color,
-                        ),
-                ),
-                if (showLabels && active)
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 240),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    transitionBuilder: (child, animation) => FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(
-                        position: Tween<Offset>(
-                          begin: const Offset(0.12, 0),
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: child,
-                      ),
-                    ),
-                    child: Row(
-                      key: const ValueKey<int>(0),
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const SizedBox(width: 5),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 72),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              _navLabel(context, index),
-                              softWrap: false,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: color,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-      ),
-    );
-  }
+  (IconData, IconData) _navIcons(int index) => navTabIcons(index);
 
   Widget _buildContinueFab(Color accent) {
     // When the bar is docked (floating nav off) the button is the only
@@ -1628,32 +1320,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             size: 26,
           );
 
+    // Same 64dp outer height as the floating pill so the two read as one
+    // matched pair, with a 32dp radius (true circle).
     final inner = Container(
-      width: extended ? null : 60,
-      height: extended ? 44 : 60,
-      padding: extended
-          ? const EdgeInsets.symmetric(horizontal: 14)
-          : EdgeInsets.zero,
+      width: kBottomBarHeight,
+      height: kBottomBarHeight,
       color: _isContinuing ? amoled(context, 0xFF2A2A2E) : gel,
-      child: Center(
-        child: extended
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  innerChild,
-                  const SizedBox(width: 8),
-                  Text(
-                    AppLocalizations.of(context).continueAction,
-                    style: TextStyle(
-                      color: accent,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              )
-            : innerChild,
-      ),
+      child: Center(child: innerChild),
     );
 
     return GestureDetector(
@@ -1661,31 +1334,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeOutCubic,
-        width: 60,
-        height: 60,
+        width: kBottomBarHeight,
+        height: kBottomBarHeight,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(extended ? 24 : 30),
+          borderRadius: BorderRadius.circular(kBottomBarHeight / 2),
           color: _isContinuing
               ? amoled(context, 0xFF2A2A2E)
               : Colors.transparent,
+          // Same shadow recipe as the floating pill so neither silhouette
+          // bleeds above or below the other.
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.35),
-              blurRadius: 16,
-              offset: const Offset(0, 6),
+              color: Colors.black.withValues(alpha: 0.18),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(extended ? 24 : 30),
+          borderRadius: BorderRadius.circular(kBottomBarHeight / 2),
           child: frosted
               ? BackdropFilter(
                   filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                   child: inner,
                 )
               : Container(
-                  width: extended ? null : 60,
-                  height: extended ? 44 : 60,
+                  width: kBottomBarHeight,
+                  height: kBottomBarHeight,
                   color: _isContinuing
                       ? amoled(context, 0xFF2A2A2E)
                       : gelSolid,

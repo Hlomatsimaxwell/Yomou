@@ -716,11 +716,11 @@ abstract class AppLocalizations {
   /// **'Add'**
   String get dlsAdd;
 
-  /// No description provided for @dlsDefaultMarker.
+  /// No description provided for @dlsDefaultCaption.
   ///
   /// In en, this message translates to:
-  /// **'Default directory'**
-  String get dlsDefaultMarker;
+  /// **'Default directory for downloading manga'**
+  String get dlsDefaultCaption;
 
   /// No description provided for @dlsDefaultSet.
   ///
@@ -1562,60 +1562,6 @@ abstract class AppLocalizations {
   /// **'Block'**
   String get screenshotPolicyBlock;
 
-  /// No description provided for @appLockEnterTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter PIN'**
-  String get appLockEnterTitle;
-
-  /// No description provided for @appLockEnterSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter your 4-digit PIN to open Yomou'**
-  String get appLockEnterSubtitle;
-
-  /// No description provided for @appLockSetTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Set PIN'**
-  String get appLockSetTitle;
-
-  /// No description provided for @appLockSetSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a 4-digit PIN to protect the app'**
-  String get appLockSetSubtitle;
-
-  /// No description provided for @appLockVerifyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter current PIN'**
-  String get appLockVerifyTitle;
-
-  /// No description provided for @appLockVerifySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm your current PIN'**
-  String get appLockVerifySubtitle;
-
-  /// No description provided for @appLockWrongPin.
-  ///
-  /// In en, this message translates to:
-  /// **'Wrong PIN, try again'**
-  String get appLockWrongPin;
-
-  /// No description provided for @appLockCancel.
-  ///
-  /// In en, this message translates to:
-  /// **'Cancel'**
-  String get appLockCancel;
-
-  /// No description provided for @appLockUseBiometric.
-  ///
-  /// In en, this message translates to:
-  /// **'Use biometrics'**
-  String get appLockUseBiometric;
-
   /// No description provided for @appLockBiometricReason.
   ///
   /// In en, this message translates to:
@@ -1628,17 +1574,29 @@ abstract class AppLocalizations {
   /// **'Biometric unlock is not available on this device'**
   String get appLockBiometricUnavailable;
 
-  /// No description provided for @appearanceBiometricUnlock.
+  /// No description provided for @appLockUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Unlock with biometrics'**
-  String get appearanceBiometricUnlock;
+  /// **'Device lock or biometrics are not available on this device'**
+  String get appLockUnavailable;
 
-  /// No description provided for @appearanceBiometricUnlockSubtitle.
+  /// No description provided for @appLockSystemSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Use fingerprint or face to unlock the app'**
-  String get appearanceBiometricUnlockSubtitle;
+  /// **'Use your fingerprint, face, or device PIN to unlock Yomou'**
+  String get appLockSystemSubtitle;
+
+  /// No description provided for @appLockUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock'**
+  String get appLockUnlock;
+
+  /// No description provided for @appLockTurnOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off app lock'**
+  String get appLockTurnOff;
 
   /// No description provided for @appearanceAppLockTimeout.
   ///

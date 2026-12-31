@@ -5,7 +5,6 @@ import 'package:yomou/core/widgets/kotatsu_icon.dart';
 import 'package:yomou/core/widgets/responsive.dart';
 import 'package:yomou/features/settings/providers/appearance_provider.dart';
 import 'package:yomou/core/security/app_lock.dart';
-import 'package:yomou/core/security/pin_lock_screen.dart';
 import 'package:yomou/core/theme/amoled.dart';
 import 'package:yomou/core/app_icon/app_icon_service.dart';
 import 'package:yomou/l10n/generated/app_localizations.dart';
@@ -407,8 +406,6 @@ class AppearanceSettingsScreen extends ConsumerWidget {
                 onChanged: (v) => _handleProtectAppToggle(context, ref, v),
               ),
               if (settings.protectApp)
-                _BiometricUnlockTile(l: l),
-              if (settings.protectApp)
                 ListTile(
                   leading: const Icon(MdiIcons.timerLockOutline),
                   title: Text(l.appearanceAppLockTimeout),
@@ -780,8 +777,8 @@ class AppearanceSettingsScreen extends ConsumerWidget {
     );
   }
 
-  // Protecting the app requires a PIN: setting one on enable, verifying the
-  // current one before disabling.
+  // Protecting the app uses the OS lock prompt (fingerprint, face, or device
+  // PIN). Enabling and disabling both confirm with system authentication.
   Future<void> _handleProtectAppToggle(
     BuildContext context,
     WidgetRef ref,
@@ -790,60 +787,25 @@ class AppearanceSettingsScreen extends ConsumerWidget {
     final controller = ref.read(appLockProvider.notifier);
     final l = AppLocalizations.of(context);
 
-    if (enable) {
-      if (!controller.hasPin) {
-        final pin = await _promptPin(
-          context,
-          title: l.appLockSetTitle,
-          subtitle: l.appLockSetSubtitle,
-          onVerify: (_) => true,
-        );
-        if (pin == null) return;
-        await controller.setPin(pin);
-      }
-      await ref.read(appearanceSettingsProvider.notifier).setProtectApp(true);
-    } else {
-      final pin = await _promptPin(
-        context,
-        title: l.appLockVerifyTitle,
-        subtitle: l.appLockVerifySubtitle,
-        onVerify: controller.verify,
+    final available = await controller.isBiometricAvailable();
+    if (!context.mounted) return;
+    if (!available) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l.appLockUnavailable)),
       );
-      if (pin == null) return;
-      await ref.read(appearanceSettingsProvider.notifier).setProtectApp(false);
+      return;
     }
-  }
 
-  Future<String?> _promptPin(
-    BuildContext context, {
-    required String title,
-    required String subtitle,
-    required bool Function(String) onVerify,
-  }) {
-    return showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Theme.of(context).brightness == Brightness.dark
-          ? amoled(context, 0xFF1C1C1E)
-          : Colors.white,
-      isScrollControlled: true,
-      showDragHandle: true,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      builder: (context) {
-        final nav = Navigator.of(context);
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-          child: SingleChildScrollView(
-            child: PinEntryView(
-              title: title,
-              subtitle: subtitle,
-              onVerify: onVerify,
-              onSuccess: nav.pop,
-              onCancel: () => nav.pop(),
-            ),
-          ),
-        );
-      },
+    final ok = await controller.authenticate(
+      reason: l.appLockBiometricReason,
+      biometricOnly: false,
     );
+    if (!context.mounted || !ok) return;
+
+    await ref.read(appearanceSettingsProvider.notifier).setProtectApp(enable);
+    if (enable) {
+      controller.setLocked(false);
+    }
   }
 
   void _showScreenshotPolicySheet(
@@ -1189,68 +1151,6 @@ class _AppIconChip extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _BiometricUnlockTile extends ConsumerStatefulWidget {
-  const _BiometricUnlockTile({required this.l});
-  final AppLocalizations l;
-
-  @override
-  ConsumerState<_BiometricUnlockTile> createState() => _BiometricUnlockTileState();
-}
-
-class _BiometricUnlockTileState extends ConsumerState<_BiometricUnlockTile> {
-  bool? _available;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final ok = await ref.read(appLockProvider.notifier).canUseBiometrics();
-    if (!mounted) return;
-    setState(() => _available = ok);
-  }
-
-  Future<void> _toggle(bool enable) async {
-    final controller = ref.read(appLockProvider.notifier);
-    if (!enable) {
-      await controller.setBiometricEnabled(false);
-      return;
-    }
-    final ok = await controller.authenticateBiometric(widget.l.appLockBiometricReason);
-    if (!mounted) return;
-    if (ok) {
-      await controller.setBiometricEnabled(true);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(widget.l.appLockBiometricUnavailable)),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = widget.l;
-    final state = ref.watch(appLockProvider);
-    if (_available == false) {
-      return ListTile(
-        leading: const Icon(MdiIcons.fingerprint),
-        title: Text(l.appearanceBiometricUnlock),
-        subtitle: Text(l.appLockBiometricUnavailable),
-        enabled: false,
-      );
-    }
-    return SwitchListTile(
-      secondary: const Icon(MdiIcons.fingerprint),
-      title: Text(l.appearanceBiometricUnlock),
-      subtitle: Text(l.appearanceBiometricUnlockSubtitle),
-      value: state.biometricEnabled,
-      onChanged: (_available == null) ? null : _toggle,
     );
   }
 }

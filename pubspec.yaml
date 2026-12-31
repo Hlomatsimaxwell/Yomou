@@ -30,6 +30,10 @@ dependencies:
   path: ^1.9.1
   flutter_inappwebview: ^6.0.0
   shared_preferences: ^2.2.3
+  # Direct deps for ResilientSharedPreferencesStore (works around the 2.5.5
+  # native-interop wrapper being invalidated when WorkManager engines detach).
+  shared_preferences_android: ^2.5.5
+  shared_preferences_platform_interface: ^2.4.2
   intl: ^0.20.2
   # Renders the settings row icons ported from Kotatsu-Redo, which ship as
   # their original SVG geometry rather than a font.

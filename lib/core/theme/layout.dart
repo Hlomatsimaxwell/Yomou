@@ -18,7 +18,14 @@ const double kNavRailWidth = 80;
 /// taken off the front.
 const double kSettingsCategoryPaneWidth = 320;
 
-const double kBottomBarSideMargin = 12;
+/// Symmetric outer side margins of the floating nav group (pill + Continue
+/// circle) with labels hidden. 20dp insets the pill and circle just inside the
+/// cover grid's card edges and keeps icon spacing tight rather than edge-to-edge.
+const double kBottomBarSideMargin = 20;
+
+/// Tighter outer margins with labels shown: the active label capsule keeps the
+/// wider slot it had before the labels-hidden proportion pass.
+const double kFloatingPillLabelSideMargin = 8;
 
 const double kBottomBarBottomMargin = 8;
 
@@ -32,8 +39,8 @@ const double kBottomBarBottomMargin = 8;
 /// wins because callers take the larger of the two.
 const double kBottomChromeClearance = 24;
 
-/// Cap on the floating pill's width so spacing stays tight and consistent on
-/// wide screens (and on all tabs, with or without the Continue FAB beside it).
+/// Cap on the floating pill's width on wide (non-rail) windows so it doesn't
+/// stretch edge-to-edge across a tablet pane. Phones (<600dp) expand freely.
 const double kFloatingPillMaxWidth = 380;
 
 /// Least strip of scrim a modal sheet must leave above itself.

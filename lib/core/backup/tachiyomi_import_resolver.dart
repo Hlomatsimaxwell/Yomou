@@ -8,6 +8,7 @@ import 'package:flutter/services.dart'
 import 'package:yomou/core/backup/kotatsu_backup.dart';
 import 'package:yomou/core/backup/tachiyomi_backup.dart';
 import 'package:yomou/core/utils/concurrent.dart';
+import 'package:yomou/core/utils/resilient_prefs.dart';
 import 'package:yomou/data/models/manga.dart';
 import 'package:yomou/data/models/manga_source.dart';
 import 'package:yomou/data/models/manga_translation.dart';
@@ -181,6 +182,7 @@ Future<TachiyomiImportResult> resolveTachiyomiMissingInBackground(
         if (token != null) {
           BackgroundIsolateBinaryMessenger.ensureInitialized(token);
         }
+        ensureResilientSharedPreferences();
         final backgroundSources = sourceIds
             .map(getSourceBySourceId)
             .whereType<MangaSource>()

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -127,9 +128,11 @@ class WelcomeSheetContent extends ConsumerWidget {
             borderRadius: BorderRadius.circular(14),
           ),
         ),
-        onPressed: () async {
-          await markWelcomeCompleted();
-          if (context.mounted) Navigator.of(context).pop();
+        onPressed: () {
+          // Closing must never wait on a prefs write: if SharedPreferences
+          // hiccups, the sheet still closes and the flag write fails quietly.
+          unawaited(markWelcomeCompleted().catchError((Object _) {}));
+          Navigator.of(context).pop();
         },
         child: Text(
           l.welcomeStart,
@@ -168,12 +171,14 @@ class WelcomeSheetContent extends ConsumerWidget {
   /// it, so [BackupRestore] sniffs the contents instead.
   Future<void> _restoreFromBackup(BuildContext context, WidgetRef ref) async {
     final l = AppLocalizations.of(context);
-    // Captured before any await: the scan is non-blocking, so the sheet may be
-    // dismissed while it runs. The app's navigator and provider container
-    // survive it, so the summary still shows and the library still refreshes
-    // once the scan finishes.
+    // Captured before any await: the restore and its title scan can outlive the
+    // sheet (dismissed via back, or already closed on completion). The sheet's
+    // own route, the navigator hosting it and the root overlay survive or tell
+    // us whether it is still up without touching whatever route is on top now.
     final container = ProviderScope.containerOf(context, listen: false);
-    final navigator = Navigator.of(context);
+    final modalRoute = ModalRoute.of(context);
+    final navigator = modalRoute?.navigator ?? Navigator.of(context);
+    final overlay = Overlay.of(context, rootOverlay: true);
     final file = await pickBackupFile();
     if (file == null) return;
 
@@ -181,8 +186,9 @@ class WelcomeSheetContent extends ConsumerWidget {
       final picked = file.files.single;
       final bytes = picked.bytes ?? await File(picked.path!).readAsBytes();
 
-      // The sheet may have been dismissed while the scan ran; the
-      // completion UI works off the captured values above.
+      // BackupRestore.restore resolves missing titles (scan pill included)
+      // before it returns, so when this await completes both a scanned restore
+      // and a plain restore with nothing to scan are finished.
       final result = await BackupRestore.restore(
         bytes,
         // Titles from sources we don't carry are searched across the sources we
@@ -194,47 +200,42 @@ class WelcomeSheetContent extends ConsumerWidget {
       bumpFavoritesRevision(container);
 
       // A restore stands in for onboarding: whatever the file carries is the
-      // reader's real state, so complete the welcome and close the sheet -- but
-      // only if it is still up, since it may have been swiped away mid-scan.
-      await markWelcomeCompleted();
-      if (context.mounted) navigator.pop();
+      // reader's real state, so complete the welcome and close the sheet.
+      // Close the welcome route itself rather than blindly popping the top
+      // route, and never block closing on a SharedPreferences write failing.
+      unawaited(markWelcomeCompleted().catchError((Object _) {}));
+      _closeSheetRoute(modalRoute, navigator);
 
       switch (result.format) {
         case BackupFormat.yomou:
-          if (context.mounted) {
-            final restored = result.yomou!;
-            showIosToast(
-              context,
-              message: restored.isEmpty
-                  ? l.backupRestoreNone
-                  : restored.skippedNewer > 0
-                  ? '${l.backupRestoreDone(restored.restored)} · '
-                        '${l.backupRestoreKeptNewer(restored.skippedNewer)}'
-                  : l.backupRestoreDone(restored.restored),
-            );
-          }
+          final restored = result.yomou!;
+          showIosToastOnOverlay(
+            overlay,
+            message: restored.isEmpty
+                ? l.backupRestoreNone
+                : restored.skippedNewer > 0
+                ? '${l.backupRestoreDone(restored.restored)} · '
+                      '${l.backupRestoreKeptNewer(restored.skippedNewer)}'
+                : l.backupRestoreDone(restored.restored),
+          );
         case BackupFormat.tachiyomi:
         case BackupFormat.kotatsu:
           final parsed = result.tachiyomi!;
           final isKotatsu = result.format == BackupFormat.kotatsu;
           if (parsed.isEmpty) {
-            if (context.mounted) {
-              showIosToast(
-                context,
-                message: isKotatsu ? l.kotatsuImportNone : l.tachiyomiImportNone,
-              );
-            }
+            showIosToastOnOverlay(
+              overlay,
+              message: isKotatsu ? l.kotatsuImportNone : l.tachiyomiImportNone,
+            );
             return;
           }
-          if (context.mounted) {
-            final finished = isKotatsu
-                ? parsed.skipped > 0
-                      ? '${l.kotatsuImportDone(parsed.imported)} · '
-                            '${l.importResultsNotImported(parsed.skipped)}'
-                      : l.kotatsuImportDone(parsed.imported)
-                : importFinishedMessage(l, parsed);
-            showIosToast(context, message: finished);
-          }
+          final finished = isKotatsu
+              ? parsed.skipped > 0
+                    ? '${l.kotatsuImportDone(parsed.imported)} · '
+                          '${l.importResultsNotImported(parsed.skipped)}'
+                    : l.kotatsuImportDone(parsed.imported)
+              : importFinishedMessage(l, parsed);
+          showIosToastOnOverlay(overlay, message: finished);
           navigator.push(
             MaterialPageRoute(
               builder: (_) => ImportResultsScreen(result: parsed),
@@ -242,8 +243,23 @@ class WelcomeSheetContent extends ConsumerWidget {
           );
       }
     } on FormatException {
-      if (!context.mounted) return;
-      showIosToast(context, message: l.tachiyomiImportInvalid);
+      // Invalid file: leave the welcome sheet open so the reader can pick
+      // another, and still surface the toast through the root overlay.
+      showIosToastOnOverlay(overlay, message: l.tachiyomiImportInvalid);
+    }
+  }
+
+  /// Closes [route] (the welcome sheet's own route) if it is still open.
+  ///
+  /// Uses `pop` when it is on top so the slide-down animation plays, and
+  /// `removeRoute` if something transient is covering it. Never pops whatever
+  /// else happens to be on top when the sheet has already been closed.
+  static void _closeSheetRoute(Route<dynamic>? route, NavigatorState navigator) {
+    if (route == null || !route.isActive) return;
+    if (route.isCurrent) {
+      navigator.pop();
+    } else {
+      navigator.removeRoute(route);
     }
   }
 }

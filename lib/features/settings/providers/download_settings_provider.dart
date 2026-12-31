@@ -106,21 +106,33 @@ class DownloadSettings {
 
   /// The chapter-download root the settings currently point at, mirroring the
   /// historical behaviour when the preference is the default ('chapters' =
-  /// the app's private support directory). Custom SAF tree URIs are not real
-  /// file-system paths and fall back to the private root.
+  /// the app's private support directory). Custom SAF tree URIs are resolved
+  /// to their real file-system path when possible; unresolvable ones fall back
+  /// to the private root so downloads never lose their target mid-flight.
+  ///
+  /// Pure path resolution (no write probes): this runs on cache lookups during
+  /// reading, so probing the filesystem here would slow down page turns.
   static Future<Directory> chaptersRoot() async {
     final p_ = await SharedPreferences.getInstance();
     final folder = p_.getString(_DownloadSettingsPersistence._kFolder) ??
         kFolderChapters;
     try {
       if (folder == kFolderPublic) {
-        final public = await getDownloadsDirectory();
-        if (public != null) {
-          return Directory(p.join(public.path, 'chapters'));
+        final public = await getPublicDownloadsPath() ??
+            (await getDownloadsDirectory())?.path;
+        if (public != null && public.isNotEmpty) {
+          return Directory(p.join(public, 'chapters'));
         }
       } else if (folder == kFolderDocuments) {
         final docs = await getApplicationDocumentsDirectory();
         return Directory(p.join(docs.path, 'chapters'));
+      } else if (folder.startsWith(kFolderCustomPrefix)) {
+        final customPath = await resolveTreeUri(
+          folder.substring(kFolderCustomPrefix.length),
+        );
+        if (customPath != null && customPath.isNotEmpty) {
+          return Directory(customPath);
+        }
       }
     } catch (_) {
       // Storage can be unavailable mid-way; private root is the safe fallback.
@@ -131,14 +143,19 @@ class DownloadSettings {
   }
 }
 
-/// Resolves a location id to a real file-system path for display. `custom:`
-/// ids hold a SAF tree URI, which is resolved to its path on the native side;
-/// the built-in roots come straight from path_provider. Returns null when the
-/// location can't be resolved (e.g. an unmounted SD card).
+/// Resolves a location id to its own canonical file-system path for display.
+/// Unlike [DownloadSettings.chaptersRoot] this never depends on which folder
+/// is currently selected as default, so two location cards never collapse to
+/// the same path. `custom:` ids hold a SAF tree URI, which is resolved to its
+/// path on the native side; returns null when the location can't be resolved
+/// (e.g. an unmounted SD card).
 Future<String?> resolveDownloadLocationPath(String id) async {
   try {
     if (id == kFolderChapters) {
-      return (await DownloadSettings.chaptersRoot()).path;
+      return p.join(
+        (await getApplicationSupportDirectory()).path,
+        'chapters',
+      );
     }
     if (id == kFolderPublic) {
       return await getPublicDownloadsPath();
@@ -157,17 +174,29 @@ Future<String?> resolveDownloadLocationPath(String id) async {
 
 /// Whether Yomou can actually create files in [path].
 ///
-/// Probes with a real write instead of trusting a permission bit, so a folder
-/// on a locked SD card or one outside our storage grant is reported honestly
-/// (the directories screen surfaces this as a warning on the card).
+/// Creates the directory first when it doesn't exist yet: on a fresh install
+/// `support/chapters` hasn't been created before the first download, and
+/// writing a probe file into a missing folder failed with ENOENT — which made
+/// our own default folder look unwritable. After that, probes with a real
+/// write instead of trusting a permission bit, so a folder on a locked SD card
+/// or outside our storage grant is still reported honestly.
 Future<bool> isDirWritable(String path) async {
   if (path.isEmpty) return false;
   final probe = File(p.join(path, '.yomou-write-probe'));
   try {
+    final dir = Directory(path);
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
     await probe.writeAsString('');
     await probe.delete();
     return true;
   } catch (_) {
+    try {
+      if (await probe.exists()) await probe.delete();
+    } catch (_) {
+      // Best-effort cleanup of a partial probe file.
+    }
     return false;
   }
 }

@@ -1,43 +1,102 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _pinKey = 'security.pin';
 const _protectPrefKey = 'appearance.protectApp';
-const _biometricPrefKey = 'security.biometric_unlock';
+const _legacyPinKey = 'security.pin';
+const _legacyBiometricPrefKey = 'security.biometric_unlock';
 
-/// Whether the app is currently locked and whether a PIN has been set.
+/// State of the system app lock ("Protect the app").
 class LockState {
   final bool locked;
-  final bool hasPin;
-  final bool biometricEnabled;
+  final bool authenticating;
 
-  const LockState({
-    required this.locked,
-    required this.hasPin,
-    this.biometricEnabled = false,
-  });
+  const LockState({this.locked = false, this.authenticating = false});
 }
 
-/// Hashes the PIN with a static salt so it isn't stored in plaintext. This is
-/// a lightweight local deterrent, not a cryptographic key derivation.
-String _hashPin(String pin) {
-  var h = 0x811c9dc5;
-  for (final code in 'yomou:$pin'.codeUnits) {
-    h ^= code;
-    h = (h * 0x01000193) & 0xFFFFFFFF;
+/// Handles OS authentication (fingerprint / face / device PIN, pattern or
+/// passcode) through the system prompt. Yomou does not store its own PIN.
+class AppLockService {
+  AppLockService({LocalAuthentication? localAuth})
+      : _localAuth = localAuth ?? LocalAuthentication();
+
+  final LocalAuthentication _localAuth;
+
+  /// Whether the device supports system authentication (biometrics or device
+  /// credentials).
+  Future<bool> isBiometricAvailable() async {
+    try {
+      final canAuthenticateWithBiometrics = await _localAuth.canCheckBiometrics;
+      final canAuthenticate = await _localAuth.isDeviceSupported();
+      return canAuthenticateWithBiometrics || canAuthenticate;
+    } catch (e) {
+      debugPrint('Error checking biometric availability: $e');
+      return false;
+    }
   }
-  return h.toRadixString(16);
+
+  /// Available biometric types on the device.
+  Future<List<BiometricType>> getAvailableBiometrics() async {
+    try {
+      return await _localAuth.getAvailableBiometrics();
+    } catch (e) {
+      debugPrint('Error getting available biometrics: $e');
+      return [];
+    }
+  }
+
+  Future<bool> hasFaceId() async {
+    final biometrics = await getAvailableBiometrics();
+    return biometrics.contains(BiometricType.face);
+  }
+
+  Future<bool> hasFingerprint() async {
+    final biometrics = await getAvailableBiometrics();
+    return biometrics.contains(BiometricType.fingerprint);
+  }
+
+  /// Prompts with the system lock UI. [biometricOnly] defaults to false so the
+  /// device PIN / pattern / password also works.
+  Future<bool> authenticate({
+    String reason = 'Please authenticate to access the app',
+    bool biometricOnly = false,
+  }) async {
+    try {
+      final isAvailable = await isBiometricAvailable();
+      if (!isAvailable) return false;
+
+      // local_auth 3.x exposes stickyAuth via `persistAcrossBackgrounding`.
+      return await _localAuth.authenticate(
+        localizedReason: reason,
+        biometricOnly: biometricOnly,
+        persistAcrossBackgrounding: true,
+      );
+    } catch (e) {
+      debugPrint('Error during authentication: $e');
+      return false;
+    }
+  }
+
+  Future<bool> cancelAuthentication() async {
+    try {
+      return await _localAuth.stopAuthentication();
+    } catch (e) {
+      debugPrint('Error canceling authentication: $e');
+      return false;
+    }
+  }
 }
 
-/// Manages the optional app PIN lock ("Protect the app").
+/// Manages "Protect the app" using the system authentication prompt.
 class AppLockController extends StateNotifier<LockState> {
-  AppLockController() : super(const LockState(locked: false, hasPin: false)) {
+  AppLockController({AppLockService? service})
+      : _service = service ?? AppLockService(),
+        super(const LockState()) {
     _init();
   }
 
-  String? _hash;
-  final LocalAuthentication _auth = LocalAuthentication();
+  final AppLockService _service;
   bool biometricAuthInProgress = false;
   bool _suppressRelockOnce = false;
 
@@ -48,86 +107,58 @@ class AppLockController extends StateNotifier<LockState> {
   }
 
   Future<void> _init() async {
-    final p = await SharedPreferences.getInstance();
-    _hash = p.getString(_pinKey);
-    final protect = p.getBool(_protectPrefKey) ?? false;
-    final biometricEnabled = p.getBool(_biometricPrefKey) ?? false;
-    state = LockState(
-      locked: _hash != null && protect,
-      hasPin: _hash != null,
-      biometricEnabled: biometricEnabled,
-    );
+    try {
+      final p = await SharedPreferences.getInstance();
+      // Clean up secrets/flags from the retired custom PIN lock.
+      if (p.containsKey(_legacyPinKey)) await p.remove(_legacyPinKey);
+      if (p.containsKey(_legacyBiometricPrefKey)) {
+        await p.remove(_legacyBiometricPrefKey);
+      }
+      final protect = p.getBool(_protectPrefKey) ?? false;
+      if (mounted && protect && !biometricAuthInProgress) {
+        // Cold start counts as away: start locked so the OS prompt runs first.
+        state = const LockState(locked: true);
+      }
+    } catch (e) {
+      debugPrint('AppLock init failed: $e');
+    }
   }
 
-  bool verify(String pin) => _hash != null && _hashPin(pin) == _hash;
+  Future<bool> isBiometricAvailable() => _service.isBiometricAvailable();
 
-  bool get hasPin => _hash != null;
+  Future<List<BiometricType>> getAvailableBiometrics() =>
+      _service.getAvailableBiometrics();
 
-  Future<void> setPin(String pin) async {
-    _hash = _hashPin(pin);
-    final p = await SharedPreferences.getInstance();
-    await p.setString(_pinKey, _hash!);
-    state = LockState(
-      locked: false,
-      hasPin: true,
-      biometricEnabled: state.biometricEnabled,
-    );
-  }
-
-  Future<void> removePin() async {
-    _hash = null;
-    final p = await SharedPreferences.getInstance();
-    await p.remove(_pinKey);
-    await p.remove(_biometricPrefKey);
-    state = const LockState(locked: false, hasPin: false, biometricEnabled: false);
+  Future<bool> authenticate({
+    String reason = 'Unlock Yomou',
+    bool biometricOnly = false,
+  }) async {
+    if (biometricAuthInProgress) return false;
+    biometricAuthInProgress = true;
+    if (mounted) {
+      state = LockState(locked: state.locked, authenticating: true);
+    }
+    try {
+      final ok = await _service.authenticate(
+        reason: reason,
+        biometricOnly: biometricOnly,
+      );
+      if (ok) _suppressRelockOnce = true;
+      if (mounted) {
+        state = LockState(locked: ok ? false : state.locked);
+      }
+      return ok;
+    } finally {
+      biometricAuthInProgress = false;
+      if (mounted && state.authenticating) {
+        state = LockState(locked: state.locked);
+      }
+    }
   }
 
   void setLocked(bool value) {
-    state = LockState(
-      locked: value,
-      hasPin: _hash != null,
-      biometricEnabled: state.biometricEnabled,
-    );
-  }
-
-  Future<void> setBiometricEnabled(bool enabled) async {
-    final p = await SharedPreferences.getInstance();
-    await p.setBool(_biometricPrefKey, enabled);
-    state = LockState(
-      locked: state.locked,
-      hasPin: _hash != null,
-      biometricEnabled: enabled,
-    );
-  }
-
-  Future<bool> canUseBiometrics() async {
-    try {
-      final supported = await _auth.isDeviceSupported();
-      if (!supported) return false;
-      final canCheck = await _auth.canCheckBiometrics;
-      final available = await _auth.getAvailableBiometrics();
-      return canCheck || available.isNotEmpty;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<bool> authenticateBiometric(String reason) async {
-    if (biometricAuthInProgress) return false;
-    biometricAuthInProgress = true;
-    try {
-      final ok = await _auth.authenticate(
-        localizedReason: reason,
-        biometricOnly: true,
-        persistAcrossBackgrounding: true,
-      );
-      if (ok) _suppressRelockOnce = true;
-      return ok;
-    } catch (_) {
-      return false;
-    } finally {
-      biometricAuthInProgress = false;
-    }
+    if (!mounted) return;
+    state = LockState(locked: value, authenticating: state.authenticating);
   }
 }
 

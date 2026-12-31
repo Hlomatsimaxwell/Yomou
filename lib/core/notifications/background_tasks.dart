@@ -17,6 +17,7 @@ import 'package:yomou/core/notifications/notification_settings.dart';
 import 'package:yomou/core/notifications/suggestion_ranking.dart';
 import 'package:yomou/core/notifications/update_checker.dart';
 import 'package:yomou/core/storage/storage_stats.dart';
+import 'package:yomou/core/utils/resilient_prefs.dart';
 import 'package:yomou/data/models/manga.dart';
 import 'package:yomou/data/providers/sources_provider.dart';
 import 'package:yomou/features/reader/services/chapter_downloader.dart';
@@ -52,6 +53,7 @@ void callbackDispatcher() {
     BackgroundIsolateBinaryMessenger.ensureInitialized(
       RootIsolateToken.instance!,
     );
+    ensureResilientSharedPreferences();
     if (task == DownloadScheduler.taskName) {
       return runDownloadJob(inputData);
     }

@@ -976,7 +976,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final l = AppLocalizations.of(context);
     final lock = ref.read(appLockProvider);
     final protect = ref.read(appearanceSettingsProvider).protectApp;
-    final canLock = protect && lock.hasPin;
+    final canLock = protect && !lock.locked;
     await showIosMenuPanel<void>(
       context,
       children: [
